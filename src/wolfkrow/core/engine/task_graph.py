@@ -318,6 +318,52 @@ class TaskGraph(object):
 
         return job_attrs 
 
+    def _connect_to_deadline(self):
+        """ Connects to the Deadline Web Service from the "deadline" settings.
+
+        Settings:
+            host_name (str): The Web Service host.
+            port (int): The Web Service port.
+            use_tls (bool): Connect with HTTPS. Defaults to False.
+            ca_cert (str): The CA certificate file to verify the Web Service's
+                HTTPS certificate with. Environment variables are expanded.
+                Optional.
+
+        When the WOLFKROW_DEADLINE_USERNAME environment variable is set, the
+        connection logs in with it and WOLFKROW_DEADLINE_PASSWORD.
+
+        Returns:
+            Deadline.DeadlineConnect.DeadlineCon: The connection.
+        """
+        import Deadline.DeadlineConnect as Connect
+
+        deadline_settings = self._settings["deadline"]
+        use_tls = deadline_settings.get("use_tls", False)
+        ca_cert = os.path.expandvars(deadline_settings.get("ca_cert") or "") or None
+
+        if use_tls:
+            deadline = Connect.DeadlineCon(
+                deadline_settings["host_name"],
+                deadline_settings["port"],
+                useTls=True,
+                caCert=ca_cert,
+            )
+        else:
+            deadline = Connect.DeadlineCon(
+                deadline_settings["host_name"],
+                deadline_settings["port"],
+            )
+
+        username = os.environ.get("WOLFKROW_DEADLINE_USERNAME")
+        if username:
+            deadline.EnableAuthentication(True)
+            deadline.SetAuthenticationCredentials(
+                username,
+                os.environ.get("WOLFKROW_DEADLINE_PASSWORD", ""),
+            )
+
+        return deadline
+
     def execute_deadline(
         self, 
         batch_name=None, 
@@ -348,10 +394,7 @@ class TaskGraph(object):
         if environment is None:
             environment = {}
 
-        import Deadline.DeadlineConnect as Connect
-        deadline = Connect.DeadlineCon(
-            self._settings["deadline"]["host_name"],
-            self._settings["deadline"]["port"])
+        deadline = self._connect_to_deadline()
 
         def submit_task_to_deadline(task_export, deadline, dependencies, batch_name=None, frames=None):
             dependencies_str = ",".join(dependencies)
