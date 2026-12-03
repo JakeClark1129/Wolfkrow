@@ -459,11 +459,11 @@ class TaskGraph(object):
                 if exclusion_filters:
                     for exclusion_filter in exclusion_filters:
                         filtered = fnmatch.filter(filtered_environment_keys, exclusion_filter)
-                        excluded.union(set(filtered))
+                        excluded.update(filtered)
 
                 # Also remove stuff which is explicitly excluded
                 if exclusion_list:
-                    excluded.union(set(exclusion_list))
+                    excluded.update(exclusion_list)
 
                 # Now add stuff which is explicitly included
                 if inclusion_list:
