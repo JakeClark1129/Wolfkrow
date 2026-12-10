@@ -1,0 +1,164 @@
+from __future__ import print_function
+import os
+import unittest
+
+from wolfkrow.core.tasks import ayon_task
+from wolfkrow.core.tasks.ayon_create_product import AyonCreateProduct
+from wolfkrow.core.tasks.ayon_create_representation import AyonCreateRepresentation
+from wolfkrow.core.tasks.ayon_create_version import AyonCreateVersion
+from wolfkrow.core.tasks.ayon_update_version import AyonUpdateVersion
+from wolfkrow.core.tasks.task_exceptions import TaskException, TaskValidationException
+
+from .wolfkrow_testcase import WolfkrowTestCase
+
+
+class FakeAyon(object):
+    """ Stands in for an ayon_api connection. Records the calls made to it.
+    """
+
+    def __init__(self):
+        self.products = {}
+        self.versions = {}
+        self.representations = {}
+        self.calls = []
+
+    def get_product_by_name(self, project_name, product_name, folder_id):
+        for product in self.products.values():
+            if product["name"] == product_name and product["folderId"] == folder_id:
+                return product
+        return None
+
+    def get_product_by_id(self, project_name, product_id):
+        return self.products.get(product_id)
+
+    def create_product(self, project_name, name, product_type, folder_id, **kwargs):
+        product_id = kwargs.get("product_id") or "p{}".format(len(self.products) + 1)
+        self.products[product_id] = {"id": product_id, "name": name, "folderId": folder_id}
+        self.calls.append(("create_product", name, kwargs))
+        return product_id
+
+    def get_version_by_id(self, project_name, version_id):
+        return self.versions.get(version_id)
+
+    def create_version(self, project_name, version, product_id, **kwargs):
+        version_id = kwargs.get("version_id") or "v{}".format(len(self.versions) + 1)
+        self.versions[version_id] = {"id": version_id, "version": version, "productId": product_id}
+        self.calls.append(("create_version", version, product_id, kwargs))
+        return version_id
+
+    def update_version(self, project_name, version_id, **kwargs):
+        self.calls.append(("update_version", version_id, kwargs))
+
+    def get_representation_by_id(self, project_name, representation_id):
+        return self.representations.get(representation_id)
+
+    def create_representation(self, project_name, name, version_id, **kwargs):
+        representation_id = kwargs.get("representation_id") or "r1"
+        self.representations[representation_id] = {"id": representation_id}
+        self.calls.append(("create_representation", name, version_id, kwargs))
+        return representation_id
+
+
+def make_task(task_class, fake, **kwargs):
+    """ Creates a task that uses the fake connection.
+    """
+    task = task_class(project_name="test_project", **kwargs)
+    task._ayon = fake
+    return task
+
+
+class TestAyonHelpers(unittest.TestCase):
+
+    def test_expand_frames(self):
+        self.assertEqual(ayon_task.expand_frames("/a/b.exr"), ["/a/b.exr"])
+        self.assertEqual(
+            ayon_task.expand_frames("/a/b.####.exr", 9, 10),
+            ["/a/b.0009.exr", "/a/b.0010.exr"]
+        )
+        self.assertEqual(ayon_task.expand_frames("/a/b.%03d.exr", 1, 1), ["/a/b.001.exr"])
+        with self.assertRaises(TaskException):
+            ayon_task.expand_frames("/a/b.####.exr")
+
+    def test_make_rootless(self):
+        roots = {"work": "X:/"}
+        self.assertEqual(ayon_task.make_rootless("X:\\show\\a.exr", roots), "{root[work]}/show/a.exr")
+        self.assertEqual(ayon_task.make_rootless("x:/show/a.exr", roots), "{root[work]}/show/a.exr")
+        self.assertEqual(ayon_task.make_rootless("C:/temp/a.exr", roots), "C:/temp/a.exr")
+
+    def test_connection_needs_server(self):
+        old = {key: os.environ.pop(key, None) for key in ("AYON_SERVER_URL", "AYON_API_KEY")}
+        try:
+            task = AyonUpdateVersion(project_name="p", version_id="v", status="Done")
+            with self.assertRaises(TaskException):
+                task.ayon
+            task = AyonUpdateVersion(project_name="p", version_id="v", status="Done",
+                                     ayon_api_key="key")
+            with self.assertRaises(TaskException):
+                task.ayon
+        finally:
+            for key, value in old.items():
+                if value is not None:
+                    os.environ[key] = value
+
+
+class TestAyonTasks(WolfkrowTestCase):
+
+    def test_create_product_and_version(self):
+        fake = FakeAyon()
+
+        product_task = make_task(AyonCreateProduct, fake, folder_id="f1",
+                                 product_name="plateOriginal", product_type="plate")
+        self.assertEqual(product_task.run(), 0)
+        # Running again leaves the existing product alone.
+        self.assertEqual(product_task.run(), 0)
+        self.assertEqual(len(fake.products), 1)
+
+        version_task = make_task(AyonCreateVersion, fake, folder_id="f1",
+                                 product_name="plateOriginal", version_number=3,
+                                 version_id="a" * 32, status="In progress")
+        version_task.validate()
+        self.assertEqual(version_task.run(), 0)
+        self.assertEqual(fake.versions["a" * 32]["productId"], "p1")
+        self.assertEqual(version_task.run(), 0)
+        self.assertEqual(len(fake.versions), 1)
+
+    def test_create_version_needs_product(self):
+        task = make_task(AyonCreateVersion, FakeAyon(), version_number=1)
+        with self.assertRaises(TaskValidationException):
+            task.validate()
+
+    def test_create_representation(self):
+        sequence = self.get_test_data_file(os.path.join("sequences", "test.%03d.tst"))
+        fake = FakeAyon()
+        task = make_task(AyonCreateRepresentation, fake, version_id="v1",
+                         representation_name="original_exr", path=sequence,
+                         start_frame=4, end_frame=6,
+                         roots={"work": os.path.dirname(sequence)})
+        self.assertEqual(task.run(), 0)
+
+        _call, name, version_id, kwargs = fake.calls[-1]
+        self.assertEqual(name, "original_exr")
+        self.assertEqual(len(kwargs["files"]), 3)
+        self.assertEqual(kwargs["files"][0]["path"], "{root[work]}/test.004.tst")
+        self.assertEqual(kwargs["attrib"]["path"], "{root[work]}/test.%03d.tst")
+
+    def test_create_representation_missing_file(self):
+        task = make_task(AyonCreateRepresentation, FakeAyon(), version_id="v1",
+                         representation_name="exr", path="/does/not/exist.exr",
+                         roots={"work": "/does"})
+        with self.assertRaises(TaskException):
+            task.run()
+
+    def test_update_version(self):
+        fake = FakeAyon()
+        task = make_task(AyonUpdateVersion, fake, version_id="v1", status="Pending review")
+        task.validate()
+        self.assertEqual(task.run(), 0)
+        self.assertEqual(fake.calls[-1][2]["status"], "Pending review")
+
+        with self.assertRaises(TaskValidationException):
+            make_task(AyonUpdateVersion, fake, version_id="v1").validate()
+
+
+if __name__ == "__main__":
+    unittest.main()

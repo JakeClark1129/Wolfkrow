@@ -1,0 +1,183 @@
+""" Module implementing the AyonCreateRepresentation task.
+"""
+
+import os
+
+from wolfkrow.core.tasks.task import TaskAttribute
+from wolfkrow.core.tasks.ayon_task import (
+    AyonTask,
+    current_platform_name,
+    expand_frames,
+    make_rootless,
+)
+from wolfkrow.core.tasks.task_exceptions import TaskException
+
+
+class AyonCreateRepresentation(AyonTask):
+    """ Registers files on an AYON version as a representation, e.g. "exr",
+    "h264_mov" or "proxy_exr".
+
+    The files must already exist, so make this task depend on the task that
+    writes them. Paths under one of the project's roots are stored rootless
+    (e.g. "{root[work]}/show/..."), so they work on every platform.
+
+    If a representation with the representation_id already exists (e.g. the
+    task is re-run), nothing is changed.
+    """
+
+    version_id = TaskAttribute(
+        default_value=None,
+        required=True,
+        configurable=True,
+        attribute_type=str,
+        description="The id of the version to add the representation to."
+    )
+
+    representation_name = TaskAttribute(
+        default_value=None,
+        required=True,
+        configurable=True,
+        attribute_type=str,
+        description="The representation name, e.g. 'exr' or 'h264_mov'."
+    )
+
+    path = TaskAttribute(
+        default_value=None,
+        required=True,
+        configurable=True,
+        attribute_type=str,
+        description="The file, or image sequence with a #### or %04d frame token."
+    )
+
+    start_frame = TaskAttribute(
+        default_value=None,
+        required=False,
+        configurable=True,
+        attribute_type=int,
+        description="The first frame. Needed for image sequences."
+    )
+
+    end_frame = TaskAttribute(
+        default_value=None,
+        required=False,
+        configurable=True,
+        attribute_type=int,
+        description="The last frame. Needed for image sequences."
+    )
+
+    representation_id = TaskAttribute(
+        default_value=None,
+        required=False,
+        configurable=True,
+        attribute_type=str,
+        description="The id to create the representation with (32 hex characters). Optional."
+    )
+
+    roots = TaskAttribute(
+        default_value={},
+        required=False,
+        configurable=True,
+        attribute_type=dict,
+        description="Root paths by root name, e.g. {'work': 'X:/'}, used to make the paths "
+            "rootless. Defaults to the project's roots for this platform."
+    )
+
+    attrib = TaskAttribute(
+        default_value={},
+        required=False,
+        configurable=True,
+        attribute_type=dict,
+        description="Representation attributes."
+    )
+
+    data = TaskAttribute(
+        default_value={},
+        required=False,
+        configurable=True,
+        attribute_type=dict,
+        description="Representation data, e.g. {'context': {...}} for AYON's template data."
+    )
+
+    def __init__(self, **kwargs):
+        """ Initialize the AyonCreateRepresentation Object.
+        """
+        super(AyonCreateRepresentation, self).__init__(**kwargs)
+
+    def get_roots(self):
+        """ Returns the root paths used to make the paths rootless.
+
+        Returns:
+            dict: Root paths by root name.
+        """
+        if self.roots:
+            return self.roots
+        return self.ayon.get_project_roots_by_platform(
+            self.project_name, current_platform_name()
+        )
+
+    def get_files(self, roots):
+        """ Returns AYON's file entries for the representation's files.
+
+        Args:
+            roots (dict): Root paths by root name.
+
+        Returns:
+            list of dict: One entry per file.
+
+        Raises:
+            TaskException: If a file doesn't exist.
+        """
+        from ayon_api.utils import create_entity_id
+
+        files = []
+        for file_path in expand_frames(self.path, self.start_frame, self.end_frame):
+            if not os.path.isfile(file_path):
+                raise TaskException("File not found: {}".format(file_path))
+
+            size = os.path.getsize(file_path)
+            name = os.path.basename(file_path)
+            files.append({
+                "id": create_entity_id(),
+                "name": name,
+                "path": make_rootless(file_path, roots),
+                "size": size,
+                # The same quick hash AYON's own publishing uses: name, modified
+                # time and size.
+                "hash": "{}|{}|{}".format(name, int(os.path.getmtime(file_path)), size),
+                "hash_type": "op3",
+            })
+        return files
+
+    def run(self):
+        """ Creates the representation, unless one with the id already exists.
+
+        Returns:
+            int: 0 on success.
+        """
+        if self.representation_id and self.ayon.get_representation_by_id(
+            self.project_name, self.representation_id
+        ):
+            print("Representation {} already exists. Nothing to do.".format(
+                self.representation_id
+            ))
+            return 0
+
+        roots = self.get_roots()
+        files = self.get_files(roots)
+
+        attrib = dict(self.attrib or {})
+        attrib.setdefault("path", make_rootless(self.path, roots))
+
+        representation_id = self.ayon.create_representation(
+            self.project_name,
+            self.representation_name,
+            self.version_id,
+            files=files,
+            attrib=attrib,
+            data=self.data or None,
+            representation_id=self.representation_id,
+        )
+        print("Created representation '{}' with {} file(s) ({}).".format(
+            self.representation_name, len(files), representation_id
+        ))
+        return 0
