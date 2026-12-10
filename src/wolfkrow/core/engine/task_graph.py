@@ -56,6 +56,10 @@ class TaskGraph(object):
         self.replacements = replacements or {}
         self.temp_dir = temp_dir
 
+        # Jobs that Deadline refused during the last execute_deadline call.
+        # Maps each task's full name to the error Deadline returned.
+        self.failed_deadline_jobs = {}
+
     def add_task(self, task, prefix=None):
         """ Adds a task to the task dictionary, and to the graph network.
 
@@ -388,7 +392,14 @@ class TaskGraph(object):
                 dependency_inheritance (bool): Whether or not to inherit dependencies 
                     from tasks with a different prefix. Typically only relevant when
                     Tasks from multiple TaskGraphs are merged into a single TaskGraph.
+
+            Returns:
+                dict: The submitted Deadline jobs, keyed by each task's full name.
+                    Jobs Deadline refused are not included. They are recorded in
+                    self.failed_deadline_jobs instead.
         """
+
+        self.failed_deadline_jobs = {}
 
         # Initialize the environment as an empty dict if nothing was passed in.
         if environment is None:
@@ -494,6 +505,7 @@ class TaskGraph(object):
             job = deadline.Jobs.SubmitJob(job_attrs, plugin_attrs)
             if isinstance(job, str):
                 print("Failed to submit job. {}".format(job))
+                self.failed_deadline_jobs[task_export.task.full_name] = job
                 return None
             else:
                 print("Job: {:<55} - {}".format(job.get("Props").get("Name"), job["_id"]))
@@ -570,7 +582,7 @@ class TaskGraph(object):
                     batch_name=batch_name
                 )
                 if deadline_job:
-                    deadline_jobs[task_name] = deadline_job
+                    deadline_jobs[task.task.full_name] = deadline_job
                     task.deadline_id = deadline_job["_id"]
 
         return deadline_jobs
