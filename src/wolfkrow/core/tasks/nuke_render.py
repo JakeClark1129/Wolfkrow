@@ -468,6 +468,11 @@ writing exr, sgi, targa, or tiff files. Each file type has its own options. See 
         # Import nuke here because the main engine which creates the tasks will not be run in a nuke process.
         import nuke
 
+        root_node = nuke.toNode("root")
+
+        if self.font_path:
+            root_node.knob("free_type_font_path").setValue(self.font_path)
+
         # Concatenate all the nuke scripts in the self.scripts list into a single nuke script.
         bottom_node = self._concatenate_nuke_scripts(self.scripts)
 
@@ -535,11 +540,6 @@ writing exr, sgi, targa, or tiff files. Each file type has its own options. See 
         if self.file_type in ["exr", "sgi", "targa", "tiff"]:
             if self.compression:
                 write_node.knob("compression").setValue(self.compression)
-
-        root_node = nuke.toNode("root")
-
-        if self.font_path:
-            root_node.knob("free_type_font_path").setValue(self.font_path)
 
         # Set values for arbitrary knobs and values.
         if self.additional_write_node_properties:
