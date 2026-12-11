@@ -23,9 +23,18 @@ sg_type_conversion_map = {
 __schema_cache__ = {}
 
 class WolfkrowFormatter(Formatter):
-    def __init__(self, resolve_optionals=False):
+    def __init__(self, resolve_optionals=False, optional_groups=True):
+        """
+        Args:
+            resolve_optionals (bool): Remove optional groups whose replacements
+                are missing.
+            optional_groups (bool): Treat "[...]" as an optional group. When
+                False, square brackets are left as plain text, e.g. for Nuke
+                TCL expressions like "[frame]".
+        """
         super().__init__()
         self.resolve_optionals = resolve_optionals
+        self.optional_groups = optional_groups
 
     def _vformat(self, format_string, args, kwargs, used_args, recursion_depth, auto_arg_index=0):
         """
@@ -40,6 +49,12 @@ class WolfkrowFormatter(Formatter):
         valid_group = True
         for literal_text, field_name, format_spec, conversion in \
                 self.parse(format_string):
+
+            # Without optional groups, square brackets are plain text.
+            if not self.optional_groups:
+                if literal_text:
+                    current_group.append(literal_text)
+                literal_text = ""
 
             # Split the literal text on the ] character, and add the left to the current group, and the right to the result.
             if literal_text and "]" in literal_text:
@@ -256,7 +271,7 @@ class Resolver(object):
 
         return replacements
 
-    def resolve(self, value, replacements=None, resolve_optionals=True):
+    def resolve(self, value, replacements=None, resolve_optionals=True, optional_groups=True):
         """
         Recurses into dicts + lists searching for {replacement_name} or
         @resolver tokens, replacing them with the corresponding value found in
@@ -269,22 +284,38 @@ class Resolver(object):
         Args:
             value (str, dict or list): An instance to do replacements for.
             replacements (dict): The replacements to use for replacing instead of the replacements assigned on this object.
+            resolve_optionals (bool): Remove optional groups whose replacements
+                are missing.
+            optional_groups (bool): Treat "[...]" as an optional group. Set it
+                to False for values where square brackets mean something else,
+                such as Nuke TCL expressions.
         """
         replaced_value = copy.copy(value)
 
         if isinstance(value, dict):
             for key, dict_value in list(value.items()):
-                replaced_value[key] = self.resolve(dict_value, replacements=replacements)
+                replaced_value[key] = self.resolve(
+                    dict_value,
+                    replacements=replacements,
+                    resolve_optionals=resolve_optionals,
+                    optional_groups=optional_groups,
+                )
 
         elif isinstance(value, list):
             for index, list_value in list(enumerate(value)):
-                replaced_value[index] = self.resolve(list_value, replacements=replacements)
+                replaced_value[index] = self.resolve(
+                    list_value,
+                    replacements=replacements,
+                    resolve_optionals=resolve_optionals,
+                    optional_groups=optional_groups,
+                )
 
         elif isinstance(value, basestring):
             replaced_value = self._replace_replacements(
                 value, 
                 replacements=replacements, 
-                resolve_optionals=resolve_optionals
+                resolve_optionals=resolve_optionals,
+                optional_groups=optional_groups,
             )
             replaced_value = self._resolve_prefix(replaced_value, replacements=replacements)
             replaced_value = self._os_path_swap(replaced_value)
@@ -340,7 +371,7 @@ class Resolver(object):
 
         return path
 
-    def _replace_replacements(self, value, replacements=None, resolve_optionals=True):
+    def _replace_replacements(self, value, replacements=None, resolve_optionals=True, optional_groups=True):
         """ Replaces {replacement_name} tokens with the corresponding value found
         in the replacements dict.
 
@@ -358,6 +389,8 @@ class Resolver(object):
             replacements (dict, optional): A dictionary of replacement values. 
                 If not provided, defaults to this resolvers replacements.
             resolve_optionals (bool, optional): Whether to resolve optional replacements. Defaults to True.
+            optional_groups (bool, optional): Whether "[...]" is an optional group.
+                When False, square brackets are left as plain text. Defaults to True.
         """
         # First, expand environment variables.
         # Doing this first allows us to set environment variables inside of a replacement
@@ -391,7 +424,11 @@ class Resolver(object):
         # Note: Replacing these replacements first, allows you to use a replacement 
         # in the name of a SGTK template.
         try:
-            value = WolfkrowFormatter(resolve_optionals=resolve_optionals).vformat(value, (), replacements)
+            formatter = WolfkrowFormatter(
+                resolve_optionals=resolve_optionals,
+                optional_groups=optional_groups,
+            )
+            value = formatter.vformat(value, (), replacements)
         except:
             print("Replacements: {}".format(replacements))
             print("Error: Could not replace replacements in value: {}".format(value))
