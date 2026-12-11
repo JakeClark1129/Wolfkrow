@@ -118,18 +118,19 @@ class TestAyonTasks(WolfkrowTestCase):
         fake = FakeAyon()
 
         product_task = make_task(AyonCreateProduct, fake, folder_id="f1",
-                                 product_name="plateOriginal", product_type="plate")
+                                 product_name="plateOriginal", product_type="plate",
+                                 product_id="e" * 32)
         self.assertEqual(product_task.run(), 0)
         # Running again leaves the existing product alone.
         self.assertEqual(product_task.run(), 0)
         self.assertEqual(len(fake.products), 1)
 
-        version_task = make_task(AyonCreateVersion, fake, folder_id="f1",
-                                 product_name="plateOriginal", version_number=3,
-                                 version_id="a" * 32, status="In progress")
+        version_task = make_task(AyonCreateVersion, fake, product_id="e" * 32,
+                                 version_number=3, version_id="a" * 32,
+                                 status="In progress")
         version_task.validate()
         self.assertEqual(version_task.run(), 0)
-        self.assertEqual(fake.versions["a" * 32]["productId"], "p1")
+        self.assertEqual(fake.versions["a" * 32]["productId"], "e" * 32)
         self.assertEqual(version_task.run(), 0)
         self.assertEqual(len(fake.versions), 1)
 

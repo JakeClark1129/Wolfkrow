@@ -11,8 +11,8 @@ class AyonCreateProduct(AyonTask):
 
     A product is the named stream of publishes, e.g. "plateOriginal". If a
     product with this name already exists on the folder (e.g. from an earlier
-    publish), nothing is changed. So later tasks should find the product by
-    folder and product name, unless the product_id is known to be new.
+    publish), nothing is changed. In that case pass the existing product's id
+    as product_id, here and to the AyonCreateVersion task.
     """
 
     folder_id = TaskAttribute(
@@ -92,6 +92,10 @@ class AyonCreateProduct(AyonTask):
             print("Product '{}' already exists ({}). Nothing to do.".format(
                 self.product_name, existing["id"]
             ))
+            if self.product_id and self.product_id != existing["id"]:
+                # Later tasks given product_id won't find this product.
+                print("Warning: product_id {} doesn't match the existing product's "
+                      "id {}.".format(self.product_id, existing["id"]))
             return 0
 
         # No product has this name on the folder, so if the id is already

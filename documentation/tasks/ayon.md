@@ -30,7 +30,7 @@ The `ayon_server_url` and `ayon_api_key` TaskAttributes can be set instead, e.g.
 Tasks can't pass results to each other, so a task can't tell the next one the id of what it created. Instead, make the ids before the job is built and pass them in as replacements. AYON ids are 32 hex characters, and `ayon_api.utils.create_entity_id()` makes new ones.
 
 * Versions and representations: pass a new `version_id` / `representation_id`, and use the same replacement in the later tasks.
-* Products: a product is shared by every publish, so it may already exist with another id. AyonCreateProduct leaves an existing product alone, and AyonCreateVersion can find the product by `folder_id` and `product_name` instead of `product_id`.
+* Products: a product is shared by every publish, so it may already exist. Look it up before building the job: pass its existing id as `product_id`, or a new id if it doesn't exist yet. Give the same `product_id` to AyonCreateProduct and AyonCreateVersion. AyonCreateProduct leaves an existing product alone, and prints a warning if its id doesn't match `product_id`.
 
 The create tasks do nothing if the same entity already exists, so they can be re-run safely. If a pre-generated id is already used by a *different* entity (e.g. another product name, or another version number), the task fails: that means an id was re-used by mistake.
 
@@ -44,13 +44,13 @@ tasks:
     folder_id: "{folder[id]}"
     product_name: plateOriginal
     product_type: plate
+    product_id: "{original_plate_product_id}"
 
   create_original_plate_version:
     task_type: AyonCreateVersion
     dependencies: [create_original_plate_product]
     project_name: "{project[name]}"
-    folder_id: "{folder[id]}"
-    product_name: plateOriginal
+    product_id: "{original_plate_product_id}"
     version_number: "{version}"
     version_id: "{original_plate_version_id}"
     status: In progress
@@ -90,8 +90,7 @@ AyonCreateProduct:
 
 AyonCreateVersion:
 
-* version_number (Required)
-* product_id, or folder_id and product_name (Required)
+* product_id (Required), version_number (Required)
 * version_id: The id to create the version with. Recommended.
 * task_id, author, status, attributes, data
 
