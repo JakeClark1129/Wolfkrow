@@ -19,23 +19,23 @@ class TestOptionalGroups(unittest.TestCase):
         self.assertEqual(self.resolver.resolve("plate[_{missing}]"), "plate")
 
     def test_nuke_tcl_is_left_alone(self):
-        """With optional_groups=False, TCL brackets stay as they are."""
+        """With parse_optional_groups=False, TCL brackets stay as they are."""
         value = "[frame]/[value wolfkrow_read.last]"
-        self.assertEqual(self.resolver.resolve(value, optional_groups=False), value)
+        self.assertEqual(self.resolver.resolve(value, parse_optional_groups=False), value)
 
     def test_nuke_tcl_with_replacement(self):
         """Replacements are still filled in next to TCL brackets."""
         value = "{shot} [frame] [value {missing}.first]"
         self.assertEqual(
-            self.resolver.resolve(value, optional_groups=False),
+            self.resolver.resolve(value, parse_optional_groups=False),
             "sh010 [frame] [value {missing}.first]",
         )
 
-    def test_optional_groups_off_in_dicts(self):
-        """optional_groups=False also applies inside dicts and lists."""
+    def test_parse_optional_groups_off_in_dicts(self):
+        """parse_optional_groups=False also applies inside dicts and lists."""
         value = {"label": ["[frame] {shot}"]}
         self.assertEqual(
-            self.resolver.resolve(value, optional_groups=False),
+            self.resolver.resolve(value, parse_optional_groups=False),
             {"label": ["[frame] sh010"]},
         )
 
