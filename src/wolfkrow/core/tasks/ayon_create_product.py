@@ -54,7 +54,7 @@ class AyonCreateProduct(AyonTask):
         description="The id to create the product with (32 hex characters). Optional."
     )
 
-    attrib = TaskAttribute(
+    attributes = TaskAttribute(
         default_value={},
         required=False,
         configurable=True,
@@ -95,7 +95,7 @@ class AyonCreateProduct(AyonTask):
             return 0
 
         kwargs = {
-            "attrib": self.attrib or None,
+            "attrib": self.attributes or None,
             "data": self.data or None,
             "product_id": self.product_id,
         }

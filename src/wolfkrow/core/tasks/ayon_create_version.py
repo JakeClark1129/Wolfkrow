@@ -85,7 +85,7 @@ class AyonCreateVersion(AyonTask):
         description="The version's status, e.g. 'In progress'. Must be one of the project's statuses."
     )
 
-    attrib = TaskAttribute(
+    attributes = TaskAttribute(
         default_value={},
         required=False,
         configurable=True,
@@ -155,7 +155,7 @@ class AyonCreateVersion(AyonTask):
             self.get_product_id(),
             task_id=self.task_id,
             author=self.author,
-            attrib=self.attrib or None,
+            attrib=self.attributes or None,
             data=self.data or None,
             status=self.status,
             version_id=self.version_id,

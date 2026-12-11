@@ -86,14 +86,14 @@ AyonCreateProduct:
 * folder_id (Required), product_name (Required), product_type (Required)
 * product_base_type: Needs an AYON server that supports product base types.
 * product_id: The id to create the product with.
-* attrib, data: Set when the product is created.
+* attributes, data: Set when the product is created.
 
 AyonCreateVersion:
 
 * version_number (Required)
 * product_id, or folder_id and product_name (Required)
 * version_id: The id to create the version with. Recommended.
-* task_id, author, status, attrib, data
+* task_id, author, status, attributes, data
 
 AyonCreateRepresentation:
 
@@ -102,12 +102,12 @@ AyonCreateRepresentation:
 * start_frame, end_frame: Needed for image sequences.
 * representation_id: The id to create the representation with.
 * roots: Root paths by name, e.g. `{"work": "X:/"}`, used to store the paths rootless (`{root[work]}/...`). Defaults to the project's roots for this platform.
-* attrib, data
+* attributes, data
 
 AyonUpdateVersion:
 
 * version_id (Required)
-* status, attrib, data: At least one is needed.
+* status, attributes, data: At least one is needed.
 
 AyonUploadReviewable:
 

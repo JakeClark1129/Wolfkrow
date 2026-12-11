@@ -79,7 +79,7 @@ class AyonCreateRepresentation(AyonTask):
             "rootless. Defaults to the project's roots for this platform."
     )
 
-    attrib = TaskAttribute(
+    attributes = TaskAttribute(
         default_value={},
         required=False,
         configurable=True,
@@ -164,15 +164,15 @@ class AyonCreateRepresentation(AyonTask):
         roots = self.get_roots()
         files = self.get_files(roots)
 
-        attrib = dict(self.attrib or {})
-        attrib.setdefault("path", make_rootless(self.path, roots))
+        attributes = dict(self.attributes or {})
+        attributes.setdefault("path", make_rootless(self.path, roots))
 
         representation_id = self.ayon.create_representation(
             self.project_name,
             self.representation_name,
             self.version_id,
             files=files,
-            attrib=attrib,
+            attrib=attributes,
             data=self.data or None,
             representation_id=self.representation_id,
         )

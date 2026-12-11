@@ -27,7 +27,7 @@ class AyonUpdateVersion(AyonTask):
         description="The new status. Must be one of the project's statuses."
     )
 
-    attrib = TaskAttribute(
+    attributes = TaskAttribute(
         default_value={},
         required=False,
         configurable=True,
@@ -55,8 +55,8 @@ class AyonUpdateVersion(AyonTask):
             TaskValidationException: If something needed is missing.
         """
         super(AyonUpdateVersion, self).validate()
-        if not self.status and not self.attrib and not self.data:
-            raise TaskValidationException("Nothing to update: set status, attrib or data.")
+        if not self.status and not self.attributes and not self.data:
+            raise TaskValidationException("Nothing to update: set status, attributes or data.")
 
     def run(self):
         """ Updates the version.
@@ -68,7 +68,7 @@ class AyonUpdateVersion(AyonTask):
             self.project_name,
             self.version_id,
             status=self.status,
-            attrib=self.attrib or None,
+            attrib=self.attributes or None,
             data=self.data or None,
         )
         print("Updated version {}.".format(self.version_id))
