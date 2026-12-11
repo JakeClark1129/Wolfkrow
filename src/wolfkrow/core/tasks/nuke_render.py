@@ -563,7 +563,9 @@ writing exr, sgi, targa, or tiff files. Each file type has its own options. See 
             task_name=self.full_name,
         )
 
-        # Now that everything is concatenated, substitute all the replacements:
+        # Now that everything is concatenated, substitute all the replacements.
+        # NOTE: Square brackets are TCL in Nuke (e.g. "[frame]"), so they are
+        #   not treated as optional groups here.
         import wolfkrow.core.utils as utils        
         all_nodes = nuke.allNodes()
         for node in all_nodes:
@@ -575,7 +577,7 @@ writing exr, sgi, targa, or tiff files. Each file type has its own options. See 
                 if not knob.hasExpression(index):
                     knob_value = knob.toScript()
                     if isinstance(knob_value, basestring):
-                        new_knob_value = self.resolver.resolve(knob_value)
+                        new_knob_value = self.resolver.resolve(knob_value, parse_optional_groups=False)
                         if knob_value != new_knob_value:
                             try:
                                 knob.setValue(new_knob_value)
@@ -590,7 +592,7 @@ writing exr, sgi, targa, or tiff files. Each file type has its own options. See 
                         expression = animation.expression()
                         expression = re.sub("\\\\{", "{", expression)
                         expression = re.sub("\\\\}", "}", expression)
-                        new_expression = self.resolver.resolve(expression)
+                        new_expression = self.resolver.resolve(expression, parse_optional_groups=False)
                         if expression != new_expression:
                             try:
                                 knob.setExpression(new_expression, index)
