@@ -18,8 +18,8 @@ class AyonCreateRepresentation(AyonTask):
     writes them. Paths under one of the project's roots are stored rootless
     (e.g. "{root[work]}/show/..."), so they work on every platform.
 
-    If a representation with the representation_id already exists (e.g. the
-    task is re-run), nothing is changed.
+    If the representation already exists (e.g. the task is re-run), its files,
+    attributes and data are updated instead.
     """
 
     version_id = TaskAttribute(
@@ -148,7 +148,7 @@ class AyonCreateRepresentation(AyonTask):
         return files
 
     def run(self):
-        """ Creates the representation, unless it already exists.
+        """ Creates the representation, or updates it if it already exists.
 
         Returns:
             int: 0 on success.
@@ -164,28 +164,40 @@ class AyonCreateRepresentation(AyonTask):
             )
 
         if existing:
-            # The same representation from an earlier run of this task is fine.
-            if (existing["versionId"] == self.version_id
-                    and existing["name"] == self.representation_name):
-                print("Representation {} already exists. Nothing to do.".format(
-                    self.representation_id
-                ))
-                return 0
-
-            # Otherwise the id belongs to a different representation. That's
-            # either a bug that re-used an id, or a (very unlikely) id collision.
-            raise TaskException(
-                "Can't create representation '{}': its id {} is already used by "
-                "another representation.".format(
-                    self.representation_name, self.representation_id
-                )
+            same_representation = (
+                existing["versionId"] == self.version_id
+                and existing["name"] == self.representation_name
             )
+            # The id belongs to a different representation. That's either a
+            # bug that re-used an id, or a (very unlikely) id collision.
+            if not same_representation:
+                raise TaskException(
+                    "Can't create representation '{}': its id {} is already used by "
+                    "another representation.".format(
+                        self.representation_name, self.representation_id
+                    )
+                )
 
         roots = self.get_roots()
         files = self.get_files(roots)
 
         attributes = dict(self.attributes or {})
         attributes.setdefault("path", make_rootless(self.path, roots))
+
+        if existing:
+            # The same representation from an earlier run of this task: update
+            # it with the current files, attributes and data.
+            self.ayon.update_representation(
+                self.project_name,
+                self.representation_id,
+                files=files,
+                attrib=attributes,
+                data=self.data or None,
+            )
+            print("Updated representation '{}' with {} file(s) ({}).".format(
+                self.representation_name, len(files), self.representation_id
+            ))
+            return 0
 
         representation_id = self.ayon.create_representation(
             self.project_name,

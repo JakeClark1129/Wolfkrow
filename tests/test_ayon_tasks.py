@@ -50,6 +50,9 @@ class FakeAyon(object):
     def update_version(self, project_name, version_id, **kwargs):
         self.calls.append(("update_version", version_id, kwargs))
 
+    def update_representation(self, project_name, representation_id, **kwargs):
+        self.calls.append(("update_representation", representation_id, kwargs))
+
     def get_representation_by_id(self, project_name, representation_id):
         return self.representations.get(representation_id)
 
@@ -187,6 +190,14 @@ class TestAyonTasks(WolfkrowTestCase):
         self.assertEqual(len(kwargs["files"]), 3)
         self.assertEqual(kwargs["files"][0]["path"], "{root[work]}/test.004.tst")
         self.assertEqual(kwargs["attrib"]["path"], "{root[work]}/test.%03d.tst")
+
+        # Running again updates the existing representation's files.
+        task.representation_id = kwargs["representation_id"] or "r1"
+        self.assertEqual(task.run(), 0)
+        call, representation_id, kwargs = fake.calls[-1]
+        self.assertEqual((call, representation_id), ("update_representation", "r1"))
+        self.assertEqual(len(kwargs["files"]), 3)
+        self.assertEqual(len(fake.representations), 1)
 
     def test_create_representation_missing_file(self):
         task = make_task(AyonCreateRepresentation, FakeAyon(), version_id="v1",
