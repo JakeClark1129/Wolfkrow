@@ -55,7 +55,9 @@ class FakeAyon(object):
 
     def create_representation(self, project_name, name, version_id, **kwargs):
         representation_id = kwargs.get("representation_id") or "r1"
-        self.representations[representation_id] = {"id": representation_id}
+        self.representations[representation_id] = {
+            "id": representation_id, "name": name, "versionId": version_id
+        }
         self.calls.append(("create_representation", name, version_id, kwargs))
         return representation_id
 
@@ -130,6 +132,35 @@ class TestAyonTasks(WolfkrowTestCase):
         self.assertEqual(fake.versions["a" * 32]["productId"], "p1")
         self.assertEqual(version_task.run(), 0)
         self.assertEqual(len(fake.versions), 1)
+
+    def test_reused_ids_are_errors(self):
+        fake = FakeAyon()
+        make_task(AyonCreateProduct, fake, folder_id="f1", product_name="plate",
+                  product_type="plate", product_id="b" * 32).run()
+
+        # A new product name with an id that's already taken.
+        task = make_task(AyonCreateProduct, fake, folder_id="f1", product_name="plateOriginal",
+                         product_type="plate", product_id="b" * 32)
+        with self.assertRaises(TaskException):
+            task.run()
+
+        make_task(AyonCreateVersion, fake, product_id="b" * 32, version_number=1,
+                  version_id="c" * 32).run()
+
+        # A different version number with an id that's already taken.
+        task = make_task(AyonCreateVersion, fake, product_id="b" * 32, version_number=2,
+                         version_id="c" * 32)
+        with self.assertRaises(TaskException):
+            task.run()
+
+        fake.create_representation("p", "exr", "c" * 32, representation_id="d" * 32)
+
+        # A different representation name with an id that's already taken.
+        task = make_task(AyonCreateRepresentation, fake, version_id="c" * 32,
+                         representation_name="mov", path="/a.mov",
+                         representation_id="d" * 32, roots={})
+        with self.assertRaises(TaskException):
+            task.run()
 
     def test_create_version_needs_product(self):
         task = make_task(AyonCreateVersion, FakeAyon(), version_number=1)

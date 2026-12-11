@@ -3,6 +3,7 @@
 
 from wolfkrow.core.tasks.task import TaskAttribute
 from wolfkrow.core.tasks.ayon_task import AyonTask
+from wolfkrow.core.tasks.task_exceptions import TaskException
 
 
 class AyonCreateProduct(AyonTask):
@@ -80,6 +81,9 @@ class AyonCreateProduct(AyonTask):
 
         Returns:
             int: 0 on success.
+
+        Raises:
+            TaskException: If product_id is already used by a different product.
         """
         existing = self.ayon.get_product_by_name(
             self.project_name, self.product_name, self.folder_id
@@ -90,9 +94,14 @@ class AyonCreateProduct(AyonTask):
             ))
             return 0
 
+        # No product has this name on the folder, so if the id is already
+        # taken it belongs to a different product. That's either a bug that
+        # re-used an id, or a (very unlikely) id collision.
         if self.product_id and self.ayon.get_product_by_id(self.project_name, self.product_id):
-            print("Product {} already exists. Nothing to do.".format(self.product_id))
-            return 0
+            raise TaskException(
+                "Can't create product '{}': its id {} is already used by another "
+                "product.".format(self.product_name, self.product_id)
+            )
 
         kwargs = {
             "attrib": self.attributes or None,

@@ -32,7 +32,7 @@ Tasks can't pass results to each other, so a task can't tell the next one the id
 * Versions and representations: pass a new `version_id` / `representation_id`, and use the same replacement in the later tasks.
 * Products: a product is shared by every publish, so it may already exist with another id. AyonCreateProduct leaves an existing product alone, and AyonCreateVersion can find the product by `folder_id` and `product_name` instead of `product_id`.
 
-The create tasks do nothing if the entity already exists, so they can be re-run safely.
+The create tasks do nothing if the same entity already exists, so they can be re-run safely. If a pre-generated id is already used by a *different* entity (e.g. another product name, or another version number), the task fails: that means an id was re-used by mistake.
 
 # Example
 

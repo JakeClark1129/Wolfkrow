@@ -148,18 +148,38 @@ class AyonCreateRepresentation(AyonTask):
         return files
 
     def run(self):
-        """ Creates the representation, unless one with the id already exists.
+        """ Creates the representation, unless it already exists.
 
         Returns:
             int: 0 on success.
+
+        Raises:
+            TaskException: If representation_id is already used by a different
+                representation.
         """
-        if self.representation_id and self.ayon.get_representation_by_id(
-            self.project_name, self.representation_id
-        ):
-            print("Representation {} already exists. Nothing to do.".format(
-                self.representation_id
-            ))
-            return 0
+        existing = None
+        if self.representation_id:
+            existing = self.ayon.get_representation_by_id(
+                self.project_name, self.representation_id
+            )
+
+        if existing:
+            # The same representation from an earlier run of this task is fine.
+            if (existing["versionId"] == self.version_id
+                    and existing["name"] == self.representation_name):
+                print("Representation {} already exists. Nothing to do.".format(
+                    self.representation_id
+                ))
+                return 0
+
+            # Otherwise the id belongs to a different representation. That's
+            # either a bug that re-used an id, or a (very unlikely) id collision.
+            raise TaskException(
+                "Can't create representation '{}': its id {} is already used by "
+                "another representation.".format(
+                    self.representation_name, self.representation_id
+                )
+            )
 
         roots = self.get_roots()
         files = self.get_files(roots)
