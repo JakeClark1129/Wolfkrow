@@ -131,8 +131,13 @@ class TestAyonTasks(WolfkrowTestCase):
         version_task.validate()
         self.assertEqual(version_task.run(), 0)
         self.assertEqual(fake.versions["a" * 32]["productId"], "e" * 32)
+        # Running again updates the existing version instead of creating one.
         self.assertEqual(version_task.run(), 0)
         self.assertEqual(len(fake.versions), 1)
+        call, version_id, kwargs = fake.calls[-1]
+        self.assertEqual((call, version_id), ("update_version", "a" * 32))
+        self.assertEqual(kwargs["status"], "In progress")
+        self.assertNotIn("task_id", kwargs)
 
     def test_reused_ids_are_errors(self):
         fake = FakeAyon()

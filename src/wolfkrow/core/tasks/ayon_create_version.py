@@ -15,8 +15,10 @@ class AyonCreateVersion(AyonTask):
 
     Pass a version_id made before the job is built (e.g. with
     ayon_api.utils.create_entity_id()) so later tasks, such as
-    AyonCreateRepresentation, know which version to add to. If a version with
-    that id already exists (e.g. the task is re-run), nothing is changed.
+    AyonCreateRepresentation, know which version to add to. If the version
+    already exists (e.g. the task is re-run), it is updated with this task's
+    task_id, author, status, attributes and data instead, like
+    AyonUpdateVersion.
     """
 
     version_number = TaskAttribute(
@@ -89,6 +91,25 @@ class AyonCreateVersion(AyonTask):
         """
         super(AyonCreateVersion, self).__init__(**kwargs)
 
+    def update_existing_version(self):
+        """ Sets this task's values on the version, which already exists.
+
+        Only values that are set are changed, so a re-run doesn't clear
+        anything on the version.
+        """
+        kwargs = {
+            "author": self.author,
+            "status": self.status,
+            "attrib": self.attributes or None,
+            "data": self.data or None,
+        }
+        # ayon_api clears the task when task_id is None, so only pass it when set.
+        if self.task_id:
+            kwargs["task_id"] = self.task_id
+
+        self.ayon.update_version(self.project_name, self.version_id, **kwargs)
+        print("Version {} already exists. Updated it.".format(self.version_id))
+
     def run(self):
         """ Creates the version, unless it already exists.
 
@@ -103,9 +124,9 @@ class AyonCreateVersion(AyonTask):
             existing = self.ayon.get_version_by_id(self.project_name, self.version_id)
 
         if existing:
-            # The same version from an earlier run of this task is fine.
+            # The same version from an earlier run of this task: update it.
             if existing["productId"] == self.product_id and existing["version"] == self.version_number:
-                print("Version {} already exists. Nothing to do.".format(self.version_id))
+                self.update_existing_version()
                 return 0
 
             # Otherwise the id belongs to a different version. That's either a
