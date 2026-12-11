@@ -18,6 +18,45 @@ from wolfkrow.core.engine.resolver import Resolver
 
 logging.basicConfig(level=logging.WARNING)
 
+# Results of remove_deadline_api_from_path, keyed by the original path value.
+# The same PYTHONPATH is used for every job, so each folder is only checked once.
+_cleaned_python_paths = {}
+
+
+def remove_deadline_api_from_path(path_value):
+    """Removes folders holding Deadline's standalone web-service API from a path.
+
+    The standalone API (used to submit jobs) is a Python package called
+    "Deadline", the same name as the module built into the Deadline Worker.
+    If a job's PYTHONPATH includes the standalone API, the Worker imports it
+    instead of its own module and the WolfkrowTask plugin fails with
+    "cannot import name 'DeadlinePlugin' from 'Deadline.Plugins'".
+
+    A folder is removed when it contains "Deadline/DeadlineConnect.py", which
+    only exists in the standalone API.
+
+    Args:
+        path_value (str): A list of folders joined with os.pathsep, such as the
+            value of PYTHONPATH.
+
+    Returns:
+        str: The same list without the standalone API folders.
+    """
+    if path_value in _cleaned_python_paths:
+        return _cleaned_python_paths[path_value]
+
+    kept_folders = []
+    for folder in path_value.split(os.pathsep):
+        if folder and os.path.isfile(os.path.join(folder, "Deadline", "DeadlineConnect.py")):
+            logging.info("Leaving the Deadline web-service API out of the job's PYTHONPATH: %s", folder)
+            continue
+        kept_folders.append(folder)
+
+    cleaned_value = os.pathsep.join(kept_folders)
+    _cleaned_python_paths[path_value] = cleaned_value
+    return cleaned_value
+
+
 class TaskGraphException(Exception):
     """ Exception for generic TaskGraph errors
     """
@@ -485,6 +524,11 @@ class TaskGraph(object):
 
 
             environment_dict.update(environment)
+
+            # The Deadline web-service API must not reach the farm, or the Worker
+            # imports it instead of its own "Deadline" module.
+            if "PYTHONPATH" in environment_dict:
+                environment_dict["PYTHONPATH"] = remove_deadline_api_from_path(environment_dict["PYTHONPATH"])
 
             # Add Environment variables.
             var_index = 0
