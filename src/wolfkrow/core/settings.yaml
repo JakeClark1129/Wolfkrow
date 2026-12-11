@@ -32,6 +32,9 @@ deadline:
     - PYTHONPATH
     - PATH
   environment_exclusion_list:
+    # Important to exclude the deadline web service username and password to keep them secure.
+    - WOLFKROW_DEADLINE_USERNAME
+    - WOLFKROW_DEADLINE_PASSWORD
 
 nuke_submitter:
   # NOTE: $TEMP here will typically be a local drive. This will need to change to 
