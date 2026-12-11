@@ -5,8 +5,6 @@ AYON server.
 """
 
 import os
-import platform
-import re
 
 from wolfkrow.core.tasks.task import Task, TaskAttribute
 from wolfkrow.core.tasks.task_exceptions import TaskException, TaskValidationException
@@ -115,45 +113,6 @@ class AyonTask(Task):
         return self._ayon
 
 
-def expand_frames(path, start_frame=None, end_frame=None):
-    """ Returns the file paths of a single file or an image sequence.
-
-    Sequences are written with "####" or "%04d" style frame tokens.
-
-    Args:
-        path (str): The path, e.g. "/plates/sh010.####.exr".
-        start_frame (int): The first frame of a sequence.
-        end_frame (int): The last frame of a sequence.
-
-    Returns:
-        list of str: One path per frame, or just the path if it isn't a sequence.
-
-    Raises:
-        TaskException: If the path is a sequence but the frame range is missing.
-    """
-    printf_match = re.search(r"%0?(\d*)d", path)
-    hash_match = re.search(r"#+", path)
-    if not printf_match and not hash_match:
-        return [path]
-
-    if start_frame is None or end_frame is None:
-        raise TaskException(
-            "'{}' is an image sequence, so start_frame and end_frame are needed.".format(path)
-        )
-
-    if printf_match:
-        padding = int(printf_match.group(1) or 1)
-        token = printf_match.group(0)
-    else:
-        padding = len(hash_match.group(0))
-        token = hash_match.group(0)
-
-    paths = []
-    for frame in range(start_frame, end_frame + 1):
-        paths.append(path.replace(token, str(frame).zfill(padding), 1))
-    return paths
-
-
 def make_rootless(path, roots):
     """ Swaps the start of a path for its AYON root, e.g. "X:/show/a.exr" ->
     "{root[work]}/show/a.exr".
@@ -174,11 +133,3 @@ def make_rootless(path, roots):
             return "{root[" + root_name + "]}" + path[len(root_path):]
     return path
 
-
-def current_platform_name():
-    """ Returns this computer's platform, named the way AYON names them.
-
-    Returns:
-        str: "windows", "linux" or "darwin".
-    """
-    return platform.system().lower()

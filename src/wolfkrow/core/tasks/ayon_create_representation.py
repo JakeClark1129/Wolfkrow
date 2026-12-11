@@ -2,14 +2,11 @@
 """
 
 import os
+import platform
 
+from wolfkrow.core.sequence_utils import expand_frames
 from wolfkrow.core.tasks.task import TaskAttribute
-from wolfkrow.core.tasks.ayon_task import (
-    AyonTask,
-    current_platform_name,
-    expand_frames,
-    make_rootless,
-)
+from wolfkrow.core.tasks.ayon_task import AyonTask, make_rootless
 from wolfkrow.core.tasks.task_exceptions import TaskException
 
 
@@ -111,8 +108,10 @@ class AyonCreateRepresentation(AyonTask):
         """
         if self.roots:
             return self.roots
+        # AYON names platforms "windows", "linux" and "darwin", the same as
+        # platform.system().lower().
         return self.ayon.get_project_roots_by_platform(
-            self.project_name, current_platform_name()
+            self.project_name, platform.system().lower()
         )
 
     def get_files(self, roots):

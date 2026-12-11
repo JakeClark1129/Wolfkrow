@@ -2,6 +2,7 @@ from __future__ import print_function
 import os
 import unittest
 
+from wolfkrow.core import sequence_utils
 from wolfkrow.core.tasks import ayon_task
 from wolfkrow.core.tasks.ayon_create_product import AyonCreateProduct
 from wolfkrow.core.tasks.ayon_create_representation import AyonCreateRepresentation
@@ -70,14 +71,22 @@ def make_task(task_class, fake, **kwargs):
 class TestAyonHelpers(unittest.TestCase):
 
     def test_expand_frames(self):
-        self.assertEqual(ayon_task.expand_frames("/a/b.exr"), ["/a/b.exr"])
+        self.assertEqual(sequence_utils.expand_frames("/a/b.exr"), ["/a/b.exr"])
         self.assertEqual(
-            ayon_task.expand_frames("/a/b.####.exr", 9, 10),
+            sequence_utils.expand_frames("/a/b.####.exr", 9, 10),
             ["/a/b.0009.exr", "/a/b.0010.exr"]
         )
-        self.assertEqual(ayon_task.expand_frames("/a/b.%03d.exr", 1, 1), ["/a/b.001.exr"])
+        self.assertEqual(sequence_utils.expand_frames("/a/b.%03d.exr", 1, 1), ["/a/b.001.exr"])
         with self.assertRaises(TaskException):
-            ayon_task.expand_frames("/a/b.####.exr")
+            sequence_utils.expand_frames("/a/b.####.exr")
+
+    def test_frame_path(self):
+        self.assertEqual(sequence_utils.frame_path("/a/b.%04d.exr", 12), "/a/b.0012.exr")
+        self.assertEqual(sequence_utils.frame_path("/a/b.%d.exr", 12), "/a/b.12.exr")
+        self.assertEqual(sequence_utils.frame_path("/a/b.##.exr", 7), "/a/b.07.exr")
+        self.assertEqual(sequence_utils.frame_path("/a/b.exr", 7), "/a/b.exr")
+        self.assertTrue(sequence_utils.is_sequence("/a/b.%04d.exr"))
+        self.assertFalse(sequence_utils.is_sequence("/a/b.exr"))
 
     def test_make_rootless(self):
         roots = {"work": "X:/"}
