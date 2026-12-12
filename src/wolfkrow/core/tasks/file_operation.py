@@ -7,6 +7,7 @@ import errno
 import os
 import shutil
 
+from wolfkrow.core.sequence_utils import frame_path
 from wolfkrow.core.tasks.task import Task, TaskAttribute
 from wolfkrow.core.tasks.task_exceptions import TaskValidationException
 
@@ -160,7 +161,7 @@ class FileOperation(Task):
                 source_basename = source_filename[0:match.start()] + str(frame) + source_filename[match.end():]
                 dest = os.path.join(self.destination, source_basename)
             else:
-                dest = self.destination % frame
+                dest = frame_path(self.destination, frame)
                 
             self.operate(f, dest)
         return 0
