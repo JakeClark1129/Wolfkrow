@@ -56,6 +56,13 @@ class FakeAyon(object):
     def get_representation_by_id(self, project_name, representation_id):
         return self.representations.get(representation_id)
 
+    def get_representation_by_name(self, project_name, representation_name, version_id):
+        for representation in self.representations.values():
+            same_name = representation["name"].lower() == representation_name.lower()
+            if same_name and representation["versionId"] == version_id:
+                return representation
+        return None
+
     def create_representation(self, project_name, name, version_id, **kwargs):
         representation_id = kwargs.get("representation_id") or "r1"
         self.representations[representation_id] = {
@@ -191,8 +198,8 @@ class TestAyonTasks(WolfkrowTestCase):
         self.assertEqual(kwargs["files"][0]["path"], "{root[work]}/test.004.tst")
         self.assertEqual(kwargs["attrib"]["path"], "{root[work]}/test.%03d.tst")
 
-        # Running again updates the existing representation's files.
-        task.representation_id = kwargs["representation_id"] or "r1"
+        # Running again, still without a representation_id, finds the
+        # representation by name and updates its files.
         self.assertEqual(task.run(), 0)
         call, representation_id, kwargs = fake.calls[-1]
         self.assertEqual((call, representation_id), ("update_representation", "r1"))

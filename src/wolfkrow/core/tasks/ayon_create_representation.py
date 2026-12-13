@@ -157,16 +157,22 @@ class AyonCreateRepresentation(AyonTask):
             TaskException: If representation_id is already used by a different
                 representation.
         """
-        existing = None
         if self.representation_id:
             existing = self.ayon.get_representation_by_id(
                 self.project_name, self.representation_id
+            )
+        else:
+            # Without an id, look for a representation with this name on the
+            # version, e.g. from an earlier run of this task. AYON only allows
+            # one representation per name on a version.
+            existing = self.ayon.get_representation_by_name(
+                self.project_name, self.representation_name, self.version_id
             )
 
         if existing:
             same_representation = (
                 existing["versionId"] == self.version_id
-                and existing["name"] == self.representation_name
+                and existing["name"].lower() == self.representation_name.lower()
             )
             # The id belongs to a different representation. That's either a
             # bug that re-used an id, or a (very unlikely) id collision.
@@ -189,13 +195,13 @@ class AyonCreateRepresentation(AyonTask):
             # it with the current files, attributes and data.
             self.ayon.update_representation(
                 self.project_name,
-                self.representation_id,
+                existing["id"],
                 files=files,
                 attrib=attributes,
                 data=self.data or None,
             )
             print("Updated representation '{}' with {} file(s) ({}).".format(
-                self.representation_name, len(files), self.representation_id
+                self.representation_name, len(files), existing["id"]
             ))
             return 0
 
