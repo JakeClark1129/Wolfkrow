@@ -4,7 +4,7 @@
 import os
 import platform
 
-from wolfkrow.core.sequence_utils import expand_frames
+from wolfkrow.core.sequence_utils import expand_frames, find_frame_token
 from wolfkrow.core.tasks.task import TaskAttribute
 from wolfkrow.core.tasks.ayon_task import AyonTask, make_rootless
 from wolfkrow.core.tasks.task_exceptions import TaskException
@@ -17,6 +17,12 @@ class AyonCreateRepresentation(AyonTask):
     The files must already exist, so make this task depend on the task that
     writes them. Paths under one of the project's roots are stored rootless
     (e.g. "{root[work]}/show/..."), so they work on every platform.
+
+    The representation also gets the "template" attribute and the "context"
+    data that AYON's loaders use to find the files, the same as AYON's own
+    publishing writes. The context is filled from the version's product,
+    folder and task in AYON. Values in data["context"] are kept, and replace
+    the filled ones.
 
     If the representation already exists (e.g. the task is re-run), its files,
     attributes and data are updated instead.
@@ -147,6 +153,67 @@ class AyonCreateRepresentation(AyonTask):
             })
         return files
 
+    def get_template(self, rootless_path):
+        """ Returns the path template AYON's loaders fill to find the files.
+
+        It's the rootless path, with the frame token of an image sequence
+        swapped for "{frame}", e.g.
+        "{root[work]}/show/sh010/plate.%04d.exr" -> "{root[work]}/show/sh010/plate.{frame}.exr".
+
+        Args:
+            rootless_path (str): The rootless path.
+
+        Returns:
+            str: The template.
+        """
+        token, _padding = find_frame_token(rootless_path)
+        if token and self.start_frame is not None:
+            return rootless_path.replace(token, "{frame}", 1)
+        return rootless_path
+
+    def get_context(self):
+        """ Returns the representation's context: the template data AYON's
+        loaders use, e.g. to fill the template and to name the loaded node.
+
+        Fills the same keys AYON's own publishing stores, from the version's
+        product, folder and task.
+
+        Returns:
+            dict: The context.
+        """
+        version = self.ayon.get_version_by_id(self.project_name, self.version_id)
+        product = self.ayon.get_product_by_id(self.project_name, version["productId"])
+        folder = self.ayon.get_folder_by_id(self.project_name, product["folderId"])
+        project = self.ayon.get_project(self.project_name)
+
+        # The folder's parents, e.g. "sequences/sq010" for "/sequences/sq010/sh010".
+        hierarchy = "/".join(folder["path"].strip("/").split("/")[:-1])
+
+        extension = os.path.splitext(self.path)[1].lstrip(".")
+
+        context = {
+            "project": {"name": project["name"], "code": project["code"]},
+            "hierarchy": hierarchy,
+            "folder": {"name": folder["name"], "type": folder["folderType"]},
+            "product": {"name": product["name"], "type": product["productType"]},
+            "version": version["version"],
+            "representation": self.representation_name,
+            "ext": extension,
+        }
+
+        if version.get("taskId"):
+            task = self.ayon.get_task_by_id(self.project_name, version["taskId"])
+            context["task"] = {"name": task["name"], "type": task["taskType"]}
+
+        # The first frame, padded like the files, e.g. "1001".
+        token, padding = find_frame_token(self.path)
+        if token and self.start_frame is not None:
+            context["frame"] = str(self.start_frame).zfill(padding)
+
+        # Values passed in data["context"] replace the filled ones.
+        context.update((self.data or {}).get("context", {}))
+        return context
+
     def run(self):
         """ Creates the representation, or updates it if it already exists.
 
@@ -187,8 +254,13 @@ class AyonCreateRepresentation(AyonTask):
         roots = self.get_roots()
         files = self.get_files(roots)
 
+        rootless_path = make_rootless(self.path, roots)
         attributes = dict(self.attributes or {})
-        attributes.setdefault("path", make_rootless(self.path, roots))
+        attributes.setdefault("path", rootless_path)
+        attributes.setdefault("template", self.get_template(rootless_path))
+
+        data = dict(self.data or {})
+        data["context"] = self.get_context()
 
         if existing:
             # The same representation from an earlier run of this task: update
@@ -198,7 +270,7 @@ class AyonCreateRepresentation(AyonTask):
                 existing["id"],
                 files=files,
                 attrib=attributes,
-                data=self.data or None,
+                data=data,
             )
             print("Updated representation '{}' with {} file(s) ({}).".format(
                 self.representation_name, len(files), existing["id"]
@@ -211,7 +283,7 @@ class AyonCreateRepresentation(AyonTask):
             self.version_id,
             files=files,
             attrib=attributes,
-            data=self.data or None,
+            data=data,
             representation_id=self.representation_id,
         )
         print("Created representation '{}' with {} file(s) ({}).".format(
