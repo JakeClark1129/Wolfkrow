@@ -10,6 +10,10 @@ import subprocess
 
 from wolfkrow.core.tasks.task import Task, TaskAttribute
 
+# Divides evenly by 23.976, 24, 25, 29.97, 30, 48, 50, 59.94 and 60 fps.
+MOVIE_TIMESCALE = 120000
+
+
 class ConcatenateQuicktime(Task):
     """ ConcatenateQuicktime Task implementation
     """
@@ -92,6 +96,12 @@ class ConcatenateQuicktime(Task):
             "-safe", "0",
             "-i", self.ffmpeg_input_file_path,
             "-c", "copy",
+            # Write the movie's duration and edit list in a timescale that
+            # every common frame rate divides into. With ffmpeg's default
+            # (milliseconds) the duration is rounded, e.g. 113 frames at 24fps
+            # can become 4.708s, and players that count frames from it miss
+            # the last frame.
+            "-movie_timescale", str(MOVIE_TIMESCALE),
             self.destination,
             "-nostdin", # Disable interactive mode
             "-y" # Overwrite a file if it exists
