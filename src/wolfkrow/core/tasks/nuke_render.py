@@ -14,11 +14,6 @@ from .sequence_task import SequenceTask
 from .task_exceptions import TaskValidationException
 
 from wolfkrow.core.engine.resolver import Resolver
-from wolfkrow.core.sequence_utils import frame_path
-
-# Nuke writes a separate movie for every frame when a movie's file name has a
-# frame number in it, e.g. "shot.%04d.mov".
-MOVIE_FILE_TYPES = ["mov", "mxf"]
 
 class NukeTask(Task):
     def _command_line_sanitize_attribute(
@@ -738,16 +733,6 @@ class NukeRenderRun(NukeTask, SequenceTask):
 
         # Open the nuke script.
         nuke.scriptOpen(self.script)
-
-        # Render a movie to one file per chunk, named after the chunk's first
-        # frame, e.g. "shot.1060.mov" for "shot.%04d.mov". Otherwise Nuke writes
-        # a one frame movie for every frame, which is slow and loses the last
-        # frame when the movies are concatenated.
-        write_node = nuke.toNode(self.write_node)
-        if write_node["file_type"].value() in MOVIE_FILE_TYPES:
-            movie_path = frame_path(write_node["file"].value(), self.start_frame)
-            write_node["file"].setValue(movie_path)
-            print("Rendering the movie to: {}".format(movie_path))
 
         print(f"Executing: {self.write_node}: {self.start_frame}-{self.end_frame}:{self.increment}")
         # Execute the write node to kick off the render.
