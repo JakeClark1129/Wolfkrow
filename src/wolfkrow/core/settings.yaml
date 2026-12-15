@@ -1,6 +1,13 @@
 deadline:
   host_name: deadline-manager
   port: 8082
+  # Connect to the Deadline Web Service with HTTPS. ca_cert is the CA
+  # certificate to verify the Web Service's certificate with (environment
+  # variables are expanded). Leave it empty to use the system's certificates.
+  # To log in, set the WOLFKROW_DEADLINE_USERNAME and WOLFKROW_DEADLINE_PASSWORD
+  # environment variables.
+  use_tls: false
+  ca_cert: ""
   default_group: 8cores
   default_pool: bundle
   default_limits: 
@@ -25,6 +32,9 @@ deadline:
     - PYTHONPATH
     - PATH
   environment_exclusion_list:
+    # Important to exclude the deadline web service username and password to keep them secure.
+    - WOLFKROW_DEADLINE_USERNAME
+    - WOLFKROW_DEADLINE_PASSWORD
 
 nuke_submitter:
   # NOTE: $TEMP here will typically be a local drive. This will need to change to 

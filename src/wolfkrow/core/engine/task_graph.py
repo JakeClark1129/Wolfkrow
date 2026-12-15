@@ -18,6 +18,45 @@ from wolfkrow.core.engine.resolver import Resolver
 
 logging.basicConfig(level=logging.WARNING)
 
+# Results of remove_deadline_api_from_path, keyed by the original path value.
+# The same PYTHONPATH is used for every job, so each folder is only checked once.
+_cleaned_python_paths = {}
+
+
+def remove_deadline_api_from_path(path_value):
+    """Removes folders holding Deadline's standalone web-service API from a path.
+
+    The standalone API (used to submit jobs) is a Python package called
+    "Deadline", the same name as the module built into the Deadline Worker.
+    If a job's PYTHONPATH includes the standalone API, the Worker imports it
+    instead of its own module and the WolfkrowTask plugin fails with
+    "cannot import name 'DeadlinePlugin' from 'Deadline.Plugins'".
+
+    A folder is removed when it contains "Deadline/DeadlineConnect.py", which
+    only exists in the standalone API.
+
+    Args:
+        path_value (str): A list of folders joined with os.pathsep, such as the
+            value of PYTHONPATH.
+
+    Returns:
+        str: The same list without the standalone API folders.
+    """
+    if path_value in _cleaned_python_paths:
+        return _cleaned_python_paths[path_value]
+
+    kept_folders = []
+    for folder in path_value.split(os.pathsep):
+        if folder and os.path.isfile(os.path.join(folder, "Deadline", "DeadlineConnect.py")):
+            logging.info("Leaving the Deadline web-service API out of the job's PYTHONPATH: %s", folder)
+            continue
+        kept_folders.append(folder)
+
+    cleaned_value = os.pathsep.join(kept_folders)
+    _cleaned_python_paths[path_value] = cleaned_value
+    return cleaned_value
+
+
 class TaskGraphException(Exception):
     """ Exception for generic TaskGraph errors
     """
@@ -55,6 +94,10 @@ class TaskGraph(object):
         self.name = name
         self.replacements = replacements or {}
         self.temp_dir = temp_dir
+
+        # Jobs that Deadline refused during the last execute_deadline call.
+        # Maps each task's full name to the error Deadline returned.
+        self.failed_deadline_jobs = {}
 
     def add_task(self, task, prefix=None):
         """ Adds a task to the task dictionary, and to the graph network.
@@ -318,6 +361,52 @@ class TaskGraph(object):
 
         return job_attrs 
 
+    def _connect_to_deadline(self):
+        """ Connects to the Deadline Web Service from the "deadline" settings.
+
+        Settings:
+            host_name (str): The Web Service host.
+            port (int): The Web Service port.
+            use_tls (bool): Connect with HTTPS. Defaults to False.
+            ca_cert (str): The CA certificate file to verify the Web Service's
+                HTTPS certificate with. Environment variables are expanded.
+                Optional.
+
+        When the WOLFKROW_DEADLINE_USERNAME environment variable is set, the
+        connection logs in with it and WOLFKROW_DEADLINE_PASSWORD.
+
+        Returns:
+            Deadline.DeadlineConnect.DeadlineCon: The connection.
+        """
+        import Deadline.DeadlineConnect as Connect
+
+        deadline_settings = self._settings["deadline"]
+        use_tls = deadline_settings.get("use_tls", False)
+        ca_cert = os.path.expandvars(deadline_settings.get("ca_cert") or "") or None
+
+        if use_tls:
+            deadline = Connect.DeadlineCon(
+                deadline_settings["host_name"],
+                deadline_settings["port"],
+                useTls=True,
+                caCert=ca_cert,
+            )
+        else:
+            deadline = Connect.DeadlineCon(
+                deadline_settings["host_name"],
+                deadline_settings["port"],
+            )
+
+        username = os.environ.get("WOLFKROW_DEADLINE_USERNAME")
+        if username:
+            deadline.EnableAuthentication(True)
+            deadline.SetAuthenticationCredentials(
+                username,
+                os.environ.get("WOLFKROW_DEADLINE_PASSWORD", ""),
+            )
+
+        return deadline
+
     def execute_deadline(
         self, 
         batch_name=None, 
@@ -342,16 +431,20 @@ class TaskGraph(object):
                 dependency_inheritance (bool): Whether or not to inherit dependencies 
                     from tasks with a different prefix. Typically only relevant when
                     Tasks from multiple TaskGraphs are merged into a single TaskGraph.
+
+            Returns:
+                dict: The submitted Deadline jobs, keyed by each task's full name.
+                    Jobs Deadline refused are not included. They are recorded in
+                    self.failed_deadline_jobs instead.
         """
+
+        self.failed_deadline_jobs = {}
 
         # Initialize the environment as an empty dict if nothing was passed in.
         if environment is None:
             environment = {}
 
-        import Deadline.DeadlineConnect as Connect
-        deadline = Connect.DeadlineCon(
-            self._settings["deadline"]["host_name"],
-            self._settings["deadline"]["port"])
+        deadline = self._connect_to_deadline()
 
         def submit_task_to_deadline(task_export, deadline, dependencies, batch_name=None, frames=None):
             dependencies_str = ",".join(dependencies)
@@ -416,11 +509,11 @@ class TaskGraph(object):
                 if exclusion_filters:
                     for exclusion_filter in exclusion_filters:
                         filtered = fnmatch.filter(filtered_environment_keys, exclusion_filter)
-                        excluded.union(set(filtered))
+                        excluded.update(filtered)
 
                 # Also remove stuff which is explicitly excluded
                 if exclusion_list:
-                    excluded.union(set(exclusion_list))
+                    excluded.update(exclusion_list)
 
                 # Now add stuff which is explicitly included
                 if inclusion_list:
@@ -431,6 +524,11 @@ class TaskGraph(object):
 
 
             environment_dict.update(environment)
+
+            # The Deadline web-service API must not reach the farm, or the Worker
+            # imports it instead of its own "Deadline" module.
+            if "PYTHONPATH" in environment_dict:
+                environment_dict["PYTHONPATH"] = remove_deadline_api_from_path(environment_dict["PYTHONPATH"])
 
             # Add Environment variables.
             var_index = 0
@@ -451,6 +549,7 @@ class TaskGraph(object):
             job = deadline.Jobs.SubmitJob(job_attrs, plugin_attrs)
             if isinstance(job, str):
                 print("Failed to submit job. {}".format(job))
+                self.failed_deadline_jobs[task_export.task.full_name] = job
                 return None
             else:
                 print("Job: {:<55} - {}".format(job.get("Props").get("Name"), job["_id"]))
@@ -527,7 +626,7 @@ class TaskGraph(object):
                     batch_name=batch_name
                 )
                 if deadline_job:
-                    deadline_jobs[task_name] = deadline_job
+                    deadline_jobs[task.task.full_name] = deadline_job
                     task.deadline_id = deadline_job["_id"]
 
         return deadline_jobs

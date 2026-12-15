@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 
+from wolfkrow.core.sequence_utils import frame_path, is_sequence
 from wolfkrow.core.tasks.task import Task, TaskAttribute
 from wolfkrow.core.tasks.sequence_task import SequenceTask
 from wolfkrow.core.tasks.task_exceptions import TaskValidationException
@@ -203,10 +204,10 @@ file name as the input images will be used, with the output format dependent fil
             command_line = ["RAWline", "--start-frame", str(frame)]
             command_line.extend(self._compile_command_line(frame))
         
-            # Replace the '%d' token in the source path with the current frame
-            try:
-                source = self.source % frame
-            except TypeError as error:
+            # Replace the frame token in the source path with the current frame
+            if is_sequence(self.source):
+                source = frame_path(self.source, frame)
+            else:
                 # Warn that the source path does not support the current frame.
                 source = self.source
                 print("Warning: Source path '{}' is not a frame sequence.".format(source))

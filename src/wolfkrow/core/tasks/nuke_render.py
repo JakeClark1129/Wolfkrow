@@ -468,6 +468,11 @@ writing exr, sgi, targa, or tiff files. Each file type has its own options. See 
         # Import nuke here because the main engine which creates the tasks will not be run in a nuke process.
         import nuke
 
+        root_node = nuke.toNode("root")
+
+        if self.font_path:
+            root_node.knob("free_type_font_path").setValue(self.font_path)
+
         # Concatenate all the nuke scripts in the self.scripts list into a single nuke script.
         bottom_node = self._concatenate_nuke_scripts(self.scripts)
 
@@ -536,11 +541,6 @@ writing exr, sgi, targa, or tiff files. Each file type has its own options. See 
             if self.compression:
                 write_node.knob("compression").setValue(self.compression)
 
-        root_node = nuke.toNode("root")
-
-        if self.font_path:
-            root_node.knob("free_type_font_path").setValue(self.font_path)
-
         # Set values for arbitrary knobs and values.
         if self.additional_write_node_properties:
             self.set_node_knob_values_from_dict(write_node, self.additional_write_node_properties)
@@ -563,7 +563,9 @@ writing exr, sgi, targa, or tiff files. Each file type has its own options. See 
             task_name=self.full_name,
         )
 
-        # Now that everything is concatenated, substitute all the replacements:
+        # Now that everything is concatenated, substitute all the replacements.
+        # NOTE: Square brackets are TCL in Nuke (e.g. "[frame]"), so they are
+        #   not treated as optional groups here.
         import wolfkrow.core.utils as utils        
         all_nodes = nuke.allNodes()
         for node in all_nodes:
@@ -575,7 +577,7 @@ writing exr, sgi, targa, or tiff files. Each file type has its own options. See 
                 if not knob.hasExpression(index):
                     knob_value = knob.toScript()
                     if isinstance(knob_value, basestring):
-                        new_knob_value = self.resolver.resolve(knob_value)
+                        new_knob_value = self.resolver.resolve(knob_value, parse_optional_groups=False)
                         if knob_value != new_knob_value:
                             try:
                                 knob.setValue(new_knob_value)
@@ -590,7 +592,7 @@ writing exr, sgi, targa, or tiff files. Each file type has its own options. See 
                         expression = animation.expression()
                         expression = re.sub("\\\\{", "{", expression)
                         expression = re.sub("\\\\}", "}", expression)
-                        new_expression = self.resolver.resolve(expression)
+                        new_expression = self.resolver.resolve(expression, parse_optional_groups=False)
                         if expression != new_expression:
                             try:
                                 knob.setExpression(new_expression, index)

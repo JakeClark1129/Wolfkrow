@@ -94,11 +94,20 @@ def parse_args():
     # Overlay any extra args passed in like this:
     #
     #   "--key1 value1 --key2 value2 etc..."
-    for index in range(len(unknown)):
-        if index % 2 == 0 and index < len(unknown) - 1:
-            key = unknown[index].lstrip("-")
-            value = unknown[index + 1]
-            task_args[key] = value
+    #
+    # An option followed by another option has no value and is skipped. E.g.
+    # older WolfkrowTask Deadline plugins pass "--start_frame --end_frame" for
+    # tasks without a frame range.
+    index = 0
+    while index < len(unknown):
+        key = unknown[index].lstrip("-")
+        value = unknown[index + 1] if index + 1 < len(unknown) else None
+        if value is None or value.startswith("--"):
+            index += 1
+            continue
+
+        task_args[key] = value
+        index += 2
 
     return known, task_args
 
