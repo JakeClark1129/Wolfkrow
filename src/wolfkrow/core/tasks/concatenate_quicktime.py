@@ -62,7 +62,9 @@ class ConcatenateQuicktime(Task):
         if frame_regex in self.source:
             self.source = self.source.replace(frame_regex, "[0-9].*")
 
-        source_files = glob.glob(self.source)
+        # Sort the movies so they're joined in frame order. glob doesn't
+        # guarantee any order.
+        source_files = sorted(glob.glob(self.source))
 
         self.ffmpeg_input_file_path = "/".join([self.temp_dir, self.full_name, "ffmpeg_input.txt"])
 

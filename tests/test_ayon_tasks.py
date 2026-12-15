@@ -34,9 +34,20 @@ class FakeAyon(object):
 
     def create_product(self, project_name, name, product_type, folder_id, **kwargs):
         product_id = kwargs.get("product_id") or "p{}".format(len(self.products) + 1)
-        self.products[product_id] = {"id": product_id, "name": name, "folderId": folder_id}
+        self.products[product_id] = {"id": product_id, "name": name, "folderId": folder_id,
+                                     "productType": product_type}
         self.calls.append(("create_product", name, kwargs))
         return product_id
+
+    def get_project(self, project_name):
+        return {"name": project_name, "code": "TST"}
+
+    def get_folder_by_id(self, project_name, folder_id):
+        return {"id": folder_id, "name": "sh010", "folderType": "Shot",
+                "path": "/sequences/sq010/sh010"}
+
+    def get_task_by_id(self, project_name, task_id):
+        return {"id": task_id, "name": "comp", "taskType": "Compositing"}
 
     def get_version_by_id(self, project_name, version_id):
         return self.versions.get(version_id)
@@ -55,6 +66,13 @@ class FakeAyon(object):
 
     def get_representation_by_id(self, project_name, representation_id):
         return self.representations.get(representation_id)
+
+    def get_representation_by_name(self, project_name, representation_name, version_id):
+        for representation in self.representations.values():
+            same_name = representation["name"].lower() == representation_name.lower()
+            if same_name and representation["versionId"] == version_id:
+                return representation
+        return None
 
     def create_representation(self, project_name, name, version_id, **kwargs):
         representation_id = kwargs.get("representation_id") or "r1"
@@ -176,9 +194,17 @@ class TestAyonTasks(WolfkrowTestCase):
         with self.assertRaises(TaskValidationException):
             task.validate()
 
+    def make_fake_with_version(self):
+        """ Returns a fake connection with product "p1" and version "v1" on it.
+        """
+        fake = FakeAyon()
+        fake.create_product("p", "plate_el13", "plate", "f1", product_id="p1")
+        fake.create_version("p", 2, "p1", version_id="v1")
+        return fake
+
     def test_create_representation(self):
         sequence = self.get_test_data_file(os.path.join("sequences", "test.%03d.tst"))
-        fake = FakeAyon()
+        fake = self.make_fake_with_version()
         task = make_task(AyonCreateRepresentation, fake, version_id="v1",
                          representation_name="original_exr", path=sequence,
                          start_frame=4, end_frame=6,
@@ -191,13 +217,46 @@ class TestAyonTasks(WolfkrowTestCase):
         self.assertEqual(kwargs["files"][0]["path"], "{root[work]}/test.004.tst")
         self.assertEqual(kwargs["attrib"]["path"], "{root[work]}/test.%03d.tst")
 
-        # Running again updates the existing representation's files.
-        task.representation_id = kwargs["representation_id"] or "r1"
+        # What AYON's loaders need to find the files.
+        self.assertEqual(kwargs["attrib"]["template"], "{root[work]}/test.{frame}.tst")
+        context = kwargs["data"]["context"]
+        self.assertEqual(context["frame"], "004")
+        self.assertEqual(context["ext"], "tst")
+        self.assertEqual(context["representation"], "original_exr")
+        self.assertEqual(context["version"], 2)
+        self.assertEqual(context["product"], {"name": "plate_el13", "type": "plate"})
+        self.assertEqual(context["folder"], {"name": "sh010", "type": "Shot"})
+        self.assertEqual(context["hierarchy"], "sequences/sq010")
+        self.assertEqual(context["project"], {"name": "test_project", "code": "TST"})
+        self.assertNotIn("task", context)
+
+        # Running again, still without a representation_id, finds the
+        # representation by name and updates its files.
         self.assertEqual(task.run(), 0)
         call, representation_id, kwargs = fake.calls[-1]
         self.assertEqual((call, representation_id), ("update_representation", "r1"))
         self.assertEqual(len(kwargs["files"]), 3)
         self.assertEqual(len(fake.representations), 1)
+
+    def test_create_representation_single_file_context(self):
+        sequence = self.get_test_data_file(os.path.join("sequences", "test.%03d.tst"))
+        single_file = sequence.replace("%03d", "004")
+        fake = self.make_fake_with_version()
+        fake.versions["v1"]["taskId"] = "t1"
+        task = make_task(AyonCreateRepresentation, fake, version_id="v1",
+                         representation_name="tst", path=single_file,
+                         roots={"work": os.path.dirname(single_file)},
+                         data={"context": {"output": "main"}})
+        self.assertEqual(task.run(), 0)
+
+        _call, _name, _version_id, kwargs = fake.calls[-1]
+        # A single file has no frame.
+        self.assertEqual(kwargs["attrib"]["template"], "{root[work]}/test.004.tst")
+        context = kwargs["data"]["context"]
+        self.assertNotIn("frame", context)
+        self.assertEqual(context["task"], {"name": "comp", "type": "Compositing"})
+        # Values passed in data["context"] are kept.
+        self.assertEqual(context["output"], "main")
 
     def test_create_representation_missing_file(self):
         task = make_task(AyonCreateRepresentation, FakeAyon(), version_id="v1",

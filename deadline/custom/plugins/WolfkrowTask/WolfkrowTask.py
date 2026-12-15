@@ -72,7 +72,9 @@ class WolfkrowTask(DeadlinePlugin):
         #   args. This is because sometimes the executable will be Nuke, and Nuke
         #   consumes any numbers at the the end of the command line as it's own
         #   internal arguments.
-        if start_frame is not None and end_frame is not None:
+        # A task without a frame range (e.g. one for a single file) has empty
+        # frame entries. Adding them would leave "--start_frame" with no value.
+        if start_frame and end_frame:
             command_bits += [
                 "--start_frame", str(start_frame),
                 "--end_frame", str(end_frame), 

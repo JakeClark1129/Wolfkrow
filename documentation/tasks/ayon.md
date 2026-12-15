@@ -103,6 +103,8 @@ AyonCreateRepresentation:
 * roots: Root paths by name, e.g. `{"work": "X:/"}`, used to store the paths rootless (`{root[work]}/...`). Defaults to the project's roots for this platform.
 * attributes, data
 
+AyonCreateRepresentation also sets what AYON's loaders need to find the files: the `template` attribute (the rootless path, with `{frame}` in place of a sequence's frame token) and `data["context"]` (project, hierarchy, folder, task, product, version, representation, ext and the first frame, read from AYON). Keys passed in `data["context"]` replace the filled ones.
+
 AyonUpdateVersion:
 
 * version_id (Required)
