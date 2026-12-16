@@ -46,8 +46,9 @@ def find_deadline_command(setting=None):
 def write_info_file(info):
     """ Writes a Deadline job or plugin info file, as "Key=Value" lines.
 
-    Lists are written comma separated, e.g. LimitGroups. Keys whose value is
-    None are left out.
+    Lists are written comma separated, e.g. LimitGroups. None is written as an
+    empty value, as the Web Service does, so the key still exists: the
+    WolfkrowTask plugin reads keys such as StartFrame even when they are empty.
 
     Args:
         info (dict): The job or plugin info.
@@ -61,8 +62,8 @@ def write_info_file(info):
     with io.open(path, "w", encoding="utf-8") as info_file:
         for key, value in info.items():
             if value is None:
-                continue
-            if isinstance(value, (list, tuple)):
+                value = ""
+            elif isinstance(value, (list, tuple)):
                 value = ",".join(str(item) for item in value)
             info_file.write(u"{}={}\n".format(key, value))
 

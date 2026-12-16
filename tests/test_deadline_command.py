@@ -102,14 +102,15 @@ class TestDeadlineCommand(WolfkrowTestCase):
     def test_submit_job(self):
         connection = deadline_command.DeadlineCommandConnection(self.fake_command)
         job = connection.Jobs.SubmitJob(
-            {"Name": "copy", "LimitGroups": ["nuke", "licence"], "Pool": None},
-            {"TaskName": "FileCopy"},
+            {"Name": "copy", "LimitGroups": ["nuke", "licence"]},
+            {"TaskName": "FileCopy", "StartFrame": None, "EndFrame": None},
         )
         self.assertEqual(job, {"_id": "job1", "Props": {"Name": "copy"}})
 
         job_info, plugin_info = self.get_submissions()[0]
         self.assertEqual(job_info, {"Name": "copy", "LimitGroups": "nuke,licence"})
-        self.assertEqual(plugin_info, {"TaskName": "FileCopy"})
+        # None is written as an empty value, so the plugin can still read the key.
+        self.assertEqual(plugin_info, {"TaskName": "FileCopy", "StartFrame": "", "EndFrame": ""})
 
     def test_submit_job_refused(self):
         connection = deadline_command.DeadlineCommandConnection(self.fake_command)
@@ -169,6 +170,13 @@ class TestDeadlineCommand(WolfkrowTestCase):
         for job_info in submitted.values():
             self.assertEqual(job_info["BatchName"], "sh010 publish")
             self.assertEqual(job_info["Plugin"], "WolfkrowTask")
+
+        # The WolfkrowTask plugin reads every one of these keys, even when empty.
+        plugin_keys = ["TaskName", "Executable", "ExecutableArgs", "JsonArgsFile",
+                       "StartFrame", "EndFrame", "AdditionalArgs"]
+        for job_info, plugin_info in self.get_submissions():
+            for key in plugin_keys:
+                self.assertIn(key, plugin_info, "{} is missing from {}".format(key, job_info["Name"]))
 
 
 if __name__ == "__main__":
