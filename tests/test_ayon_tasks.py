@@ -8,6 +8,7 @@ from wolfkrow.core.tasks.ayon_create_product import AyonCreateProduct
 from wolfkrow.core.tasks.ayon_create_representation import AyonCreateRepresentation
 from wolfkrow.core.tasks.ayon_create_version import AyonCreateVersion
 from wolfkrow.core.tasks.ayon_update_version import AyonUpdateVersion
+from wolfkrow.core.tasks.ayon_upload_reviewable import AyonUploadReviewable
 from wolfkrow.core.tasks.task_exceptions import TaskException, TaskValidationException
 
 from .wolfkrow_testcase import WolfkrowTestCase
@@ -21,6 +22,7 @@ class FakeAyon(object):
         self.products = {}
         self.versions = {}
         self.representations = {}
+        self.reviewables = []
         self.calls = []
 
     def get_product_by_name(self, project_name, product_name, folder_id):
@@ -81,6 +83,22 @@ class FakeAyon(object):
         }
         self.calls.append(("create_representation", name, version_id, kwargs))
         return representation_id
+
+
+    def get_version_reviewables(self, project_name, version_id):
+        return {"id": version_id, "reviewables": [
+            reviewable for reviewable in self.reviewables if reviewable["versionId"] == version_id
+        ]}
+
+    def delete_activity(self, project_name, activity_id):
+        self.reviewables = [r for r in self.reviewables if r["activityId"] != activity_id]
+        self.calls.append(("delete_activity", activity_id))
+
+    def upload_reviewable(self, project_name, version_id, filepath, label=None):
+        activity_id = "a{}".format(len(self.calls) + 1)
+        self.reviewables.append({"activityId": activity_id, "versionId": version_id,
+                                 "filename": os.path.basename(filepath), "label": label})
+        self.calls.append(("upload_reviewable", version_id, os.path.basename(filepath)))
 
 
 def make_task(task_class, fake, **kwargs):
@@ -274,6 +292,40 @@ class TestAyonTasks(WolfkrowTestCase):
 
         with self.assertRaises(TaskValidationException):
             make_task(AyonUpdateVersion, fake, version_id="v1").validate()
+
+    def make_movie(self, name):
+        path = os.path.join("./test_temp", name)
+        with open(path, "w") as movie:
+            movie.write("movie")
+        return path
+
+    def test_upload_reviewable_replaces_same_name(self):
+        fake = FakeAyon()
+        fake.reviewables = [
+            {"activityId": "old", "versionId": "v1", "filename": "sh010_comp_v003.mov", "label": None},
+            {"activityId": "other", "versionId": "v1", "filename": "sh010_comp_v003_clean.mov", "label": None},
+            {"activityId": "elsewhere", "versionId": "v2", "filename": "sh010_comp_v003.mov", "label": None},
+        ]
+        path = self.make_movie("sh010_comp_v003.mov")
+        task = make_task(AyonUploadReviewable, fake, version_id="v1", path=path)
+        self.assertEqual(task.run(), 0)
+
+        # The old one is deleted before the new one is uploaded.
+        self.assertEqual([call[0] for call in fake.calls], ["delete_activity", "upload_reviewable"])
+        self.assertEqual(fake.calls[0][1], "old")
+        names = sorted((r["versionId"], r["filename"]) for r in fake.reviewables)
+        self.assertEqual(names, [
+            ("v1", "sh010_comp_v003.mov"),
+            ("v1", "sh010_comp_v003_clean.mov"),
+            ("v2", "sh010_comp_v003.mov"),
+        ])
+
+    def test_upload_reviewable_first_upload(self):
+        fake = FakeAyon()
+        path = self.make_movie("sh010_comp_v003.mov")
+        task = make_task(AyonUploadReviewable, fake, version_id="v1", path=path)
+        self.assertEqual(task.run(), 0)
+        self.assertEqual([call[0] for call in fake.calls], ["upload_reviewable"])
 
 
 if __name__ == "__main__":
