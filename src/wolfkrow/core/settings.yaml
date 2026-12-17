@@ -8,6 +8,14 @@ deadline:
   # environment variables.
   use_tls: false
   ca_cert: ""
+  # If the Web Service can't be reached within connect_timeout seconds (e.g.
+  # from farm machines on a network it doesn't accept), jobs are submitted
+  # with deadlinecommand instead, which uses the machine's own connection to
+  # the Deadline repository. deadline_command is the executable to run
+  # (environment variables are expanded). Leave it empty to use
+  # deadlinecommand in $DEADLINE_PATH (set by Deadline's installer), or on PATH.
+  connect_timeout: 10
+  deadline_command: ""
   default_group: 8cores
   default_pool: bundle
   default_limits: 

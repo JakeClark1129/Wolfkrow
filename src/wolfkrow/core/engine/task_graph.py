@@ -10,10 +10,12 @@ import fnmatch
 import logging
 import networkx
 import os
+import socket
 import subprocess
 import tempfile
 
 from wolfkrow.core import utils
+from wolfkrow.core.engine import deadline_command
 from wolfkrow.core.engine.resolver import Resolver
 
 logging.basicConfig(level=logging.WARNING)
@@ -21,6 +23,39 @@ logging.basicConfig(level=logging.WARNING)
 # Results of remove_deadline_api_from_path, keyed by the original path value.
 # The same PYTHONPATH is used for every job, so each folder is only checked once.
 _cleaned_python_paths = {}
+
+# Results of can_reach_web_service, keyed by (host name, port). A failed check
+# can take as long as the timeout, so each Web Service is only checked once.
+_web_service_reachable = {}
+
+
+def can_reach_web_service(host_name, port, timeout):
+    """Checks that a connection can be opened to the Deadline Web Service.
+
+    The result is remembered, so later calls for the same host and port return
+    straight away.
+
+    Args:
+        host_name (str): The Web Service host.
+        port (int): The Web Service port.
+        timeout (float): How many seconds to wait for the connection.
+
+    Returns:
+        bool: True if the connection was opened.
+    """
+    key = (host_name, port)
+    if key not in _web_service_reachable:
+        try:
+            connection = socket.create_connection((host_name, int(port)), timeout=timeout)
+            connection.close()
+            _web_service_reachable[key] = True
+        except (socket.error, socket.timeout, OSError) as error:
+            logging.warning(
+                "Couldn't connect to the Deadline Web Service at %s:%s: %s",
+                host_name, port, error,
+            )
+            _web_service_reachable[key] = False
+    return _web_service_reachable[key]
 
 
 def remove_deadline_api_from_path(path_value):
@@ -364,6 +399,10 @@ class TaskGraph(object):
     def _connect_to_deadline(self):
         """ Connects to the Deadline Web Service from the "deadline" settings.
 
+        If a connection to the Web Service can't be opened (e.g. it times out),
+        jobs are submitted with deadlinecommand instead, which uses this
+        machine's own connection to the Deadline repository.
+
         Settings:
             host_name (str): The Web Service host.
             port (int): The Web Service port.
@@ -371,16 +410,29 @@ class TaskGraph(object):
             ca_cert (str): The CA certificate file to verify the Web Service's
                 HTTPS certificate with. Environment variables are expanded.
                 Optional.
+            connect_timeout (float): How many seconds to wait for the Web
+                Service before using deadlinecommand. Defaults to 10.
+            deadline_command (str): The deadlinecommand executable. Environment
+                variables are expanded. Defaults to deadlinecommand in
+                DEADLINE_PATH, or on PATH.
 
         When the WOLFKROW_DEADLINE_USERNAME environment variable is set, the
-        connection logs in with it and WOLFKROW_DEADLINE_PASSWORD.
+        Web Service connection logs in with it and WOLFKROW_DEADLINE_PASSWORD.
 
         Returns:
-            Deadline.DeadlineConnect.DeadlineCon: The connection.
+            Deadline.DeadlineConnect.DeadlineCon or
+            deadline_command.DeadlineCommandConnection: The connection.
         """
+        deadline_settings = self._settings["deadline"]
+
+        timeout = deadline_settings.get("connect_timeout") or 10
+        if not can_reach_web_service(deadline_settings["host_name"], deadline_settings["port"], timeout):
+            executable = deadline_command.find_deadline_command(deadline_settings.get("deadline_command"))
+            print("Couldn't connect to the Deadline Web Service, so submitting with: {}".format(executable))
+            return deadline_command.DeadlineCommandConnection(executable)
+
         import Deadline.DeadlineConnect as Connect
 
-        deadline_settings = self._settings["deadline"]
         use_tls = deadline_settings.get("use_tls", False)
         ca_cert = os.path.expandvars(deadline_settings.get("ca_cert") or "") or None
 
