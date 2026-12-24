@@ -39,6 +39,11 @@ class CommandLine(SequenceTask):
         To execute this as a sequence task, include {start_frame} and {end_frame}
         string tokens as part of the args list. The export will then substitute 
         the start and end frame attributes for their corresponding tokens.
+
+        On Deadline, leave the start_frame and end_frame attributes unset, so the
+        command runs once, on one worker. The tokens in args are still filled in
+        from the workflow's replacements. Setting them splits the job into chunks,
+        but every chunk then runs the command for the full frame range.
     """
 
     script = TaskAttribute(required=True, description="The Command to run on the command line.")

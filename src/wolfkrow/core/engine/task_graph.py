@@ -588,8 +588,13 @@ class TaskGraph(object):
                 job_attrs['EnvironmentKeyValue%s' % var_index] = "%s=%s" % (key, value)
                 var_index += 1
 
+            # Only wolfkrow_run_task understands "--task_name", and it always gets a
+            # JSON args file. Tasks without one (CommandLine) run another program
+            # directly, which would be given an argument it doesn't know.
+            task_name = task.task.__class__.__name__ if task_export.json_args_file else ""
+
             plugin_attrs = {
-                "TaskName": task.task.__class__.__name__,
+                "TaskName": task_name,
                 "Executable": task_export.executable,
                 "ExecutableArgs": " ".join(task_export.executable_args),
                 "JsonArgsFile": task.json_args_file,
