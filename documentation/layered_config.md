@@ -44,6 +44,54 @@ groups:
 * Layer keys double as environment variable names. When no context is given to
   the `Loader`, the context is read from the environment. (`$SHOW`, `$APP`, etc...)
 
+### Suggested values
+
+Each layer can say where its valid values come from. Tools such as the Wolfkrow
+Editor offer them in a drop-down, along with every value that already has
+config files.
+
+```yaml
+groups:
+  - name: Show
+    layers:
+      - key: SHOW
+        values:
+          path: "$PROJECTS_ROOT/*"            # Every folder is a show.
+          exclude: ["_*", ".*"]
+      - key: SEQUENCE
+        values:
+          path: "$PROJECTS_ROOT/{SHOW}/sequences/*"
+      - key: SHOT
+        values:
+          path: "$PROJECTS_ROOT/{SHOW}/sequences/{SEQUENCE}/*"
+          match: "^[A-Z0-9]+_[0-9]+$"
+        strict: true                         # Only allow shots that exist on disk.
+  - name: App
+    layers:
+      - key: APP
+        values: [Nuke, Maya, Houdini]
+  - name: User
+    layers:
+      - key: USER
+        values:
+          python: "my_studio.wolfkrow_values:list_users"
+```
+
+* **A list**: fixed values.
+* **path**: a glob. The name of every matching folder is a value. `{KEY}` is
+  replaced by the selected value of that layer key (From any group), and
+  environment variables are expanded, so the folder structure is entirely up to
+  the studio. Options: `files: true` (Include files), `match` (A regex values
+  must match), `exclude` (Patterns to skip).
+* **python**: `"module:function"`, called as `function(layer_key, context_values)`,
+  returning a list of strings. Use it for anything else, such as ShotGrid or
+  ftrack.
+* `strict: true` only accepts values from the source (When it produced any).
+  Use it for layers where a typo would silently create a context nobody uses.
+
+A source that fails (A missing folder, a broken import) logs a warning and
+suggests nothing. It never stops Wolfkrow from resolving a config.
+
 ### Contexts
 
 A context is a selection of layers from every group. Ex: `Show: AVG / RND / RND_999`

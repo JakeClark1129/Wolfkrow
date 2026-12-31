@@ -23,6 +23,7 @@ Example:
 import collections
 import copy
 import os
+import time
 
 import yaml
 
@@ -32,6 +33,25 @@ from .schema import Schema, SchemaException
 
 class LayeredConfigException(Exception):
     pass
+
+
+class ValueSuggestion(object):
+    """ A value suggested for a context layer.
+
+    Attributes:
+        value (str): The value.
+        has_config (bool): Whether config files already exist that use the value.
+        from_source (bool): Whether the layer's value source produced it.
+    """
+
+    def __init__(self, value, has_config, from_source):
+        self.value = value
+        self.has_config = has_config
+        self.from_source = from_source
+
+    def __repr__(self):
+        return "ValueSuggestion({!r}, has_config={}, from_source={})".format(
+            self.value, self.has_config, self.from_source)
 
 
 class Resolution(object):
@@ -80,6 +100,7 @@ class LayeredConfig(object):
         self.schema = schema
 
         self._cache = {}
+        self._source_cache = {}
 
     @classmethod
     def create(cls, root, schema, base_config=None):
@@ -157,6 +178,72 @@ class LayeredConfig(object):
             if len(selection) > depth and selection[:depth] == parent_values:
                 values.add(selection[depth])
         return sorted(values)
+
+    # Seconds to cache the values from layer value sources. (Directory
+    # listings on network storage can be slow)
+    SOURCE_CACHE_SECONDS = 30.0
+
+    def suggested_values(self, context, group_name, depth):
+        """ Returns the values to suggest for one layer of the context.
+
+        Combines the values that already have config files with the values
+        from the layer's value source. (See values.py)
+
+        Args:
+            context (Context): The context selected so far. Only the selections
+                before `depth` in this group are used.
+            group_name (str): The group of the layer.
+            depth (int): The index of the layer within the group.
+
+        Returns:
+            list[ValueSuggestion]: Sorted case insensitively.
+        """
+        group = self.schema.group(group_name)
+        layer = group.layers[depth]
+        parent_values = tuple(context.selection(group_name)[:depth])
+
+        # The values a source can use: everything selected in other groups, and
+        # the layers before this one in its own group.
+        context_values = dict(context.values())
+        for later_layer in group.layers[depth:]:
+            context_values.pop(later_layer.key, None)
+
+        configured = set(self.known_values(group_name, parent_values))
+        sourced = self._cached_source_values(layer, context_values)
+
+        suggestions = {}
+        for value in sourced:
+            suggestions[value] = ValueSuggestion(value, has_config=value in configured, from_source=True)
+        for value in configured:
+            if value not in suggestions:
+                suggestions[value] = ValueSuggestion(value, has_config=True, from_source=False)
+        return sorted(suggestions.values(), key=lambda suggestion: suggestion.value.lower())
+
+    def is_allowed_value(self, context, group_name, depth, value):
+        """ Whether the value can be selected for the layer. Only layers with
+        `strict: true` restrict values, and only when their source produced any.
+        """
+        layer = self.schema.group(group_name).layers[depth]
+        if not layer.strict or not layer.values:
+            return True
+        suggestions = self.suggested_values(context, group_name, depth)
+        sourced = [suggestion.value for suggestion in suggestions if suggestion.from_source]
+        return not sourced or value in sourced
+
+    def _cached_source_values(self, layer, context_values):
+        if not layer.values:
+            return []
+        key = (layer.key, tuple(sorted(context_values.items())))
+        now = time.time()
+        cached = self._source_cache.get(key)
+        if cached is not None and now - cached[0] < self.SOURCE_CACHE_SECONDS:
+            return list(cached[1])
+        values = layer.source_values(context_values)
+        self._source_cache[key] = (now, values)
+        return list(values)
+
+    def clear_value_cache(self):
+        self._source_cache = {}
 
     # ============ #
     # Resolving    #

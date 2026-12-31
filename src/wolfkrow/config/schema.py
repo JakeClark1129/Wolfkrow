@@ -83,11 +83,26 @@ class Layer(object):
             when reading a context from the environment.
         label (str): Display name. Defaults to a title cased version of the key.
         color (str): Optional color used by the Wolfkrow Editor. (Ex: "#F5C49C")
+        values (list | dict): Optional source of valid values for the layer. 
+            (See values.py)
+        strict (bool): Only accept values from the source. (When it produces any)
     """
-    def __init__(self, key, label=None, color=None):
+    def __init__(self, key, label=None, color=None, values=None, strict=False):
         self.key = key
         self.label = label or key.replace("_", " ").title()
         self.color = color
+        self.values = values
+        self.strict = strict
+
+    def source_values(self, context_values):
+        """ Values produced by this layer's value source. (See values.py)
+
+        Args:
+            context_values (dict): Layer key -> value of the context selected 
+                so far.
+        """
+        from .values import source_values
+        return source_values(self.values, self.key, context_values)
 
     def __repr__(self):
         return "Layer({})".format(self.key)
@@ -134,7 +149,13 @@ class Schema(object):
             layers = []
             for layer_data in group_data.get("layers", []):
                 if isinstance(layer_data, dict):
-                    layers.append(Layer(layer_data["key"], layer_data.get("label"), layer_data.get("color")))
+                    layers.append(Layer(
+                        layer_data["key"],
+                        layer_data.get("label"),
+                        layer_data.get("color"),
+                        values=layer_data.get("values"),
+                        strict=bool(layer_data.get("strict", False)),
+                    ))
                 else:
                     layers.append(Layer(str(layer_data)))
             if not layers:
@@ -154,12 +175,16 @@ class Schema(object):
             group_data["name"] = group.name
             layers = []
             for layer in group.layers:
-                if layer.label == Layer(layer.key).label and not layer.color:
+                if layer.label == Layer(layer.key).label and not (layer.color or layer.values or layer.strict):
                     layers.append(layer.key)
                     continue
                 layer_data = {"key": layer.key, "label": layer.label}
                 if layer.color:
                     layer_data["color"] = layer.color
+                if layer.values:
+                    layer_data["values"] = layer.values
+                if layer.strict:
+                    layer_data["strict"] = True
                 layers.append(layer_data)
             group_data["layers"] = layers
             if group.color:
