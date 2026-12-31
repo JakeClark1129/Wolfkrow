@@ -149,6 +149,15 @@ class Loader(object):
         """ The context the layered config was resolved for. (None for legacy configs) """
         return self._context
 
+    @property
+    def config_files(self):
+        """ The paths of the config files, in the order they are applied. For a 
+        layered config, these are the ones which exist for its context.
+        """
+        # Loading the config finds out which files apply.
+        self.config
+        return list(self._config_file_paths)
+
     def _load_configs(self, config_file_paths):
         config = {}
         sg = self._sgtk.shotgun if self._sgtk else None
