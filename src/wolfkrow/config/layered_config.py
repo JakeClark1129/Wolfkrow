@@ -35,23 +35,53 @@ class LayeredConfigException(Exception):
     pass
 
 
+class OverrideStatus(object):
+    """ How a suggested value relates to the override files which exist, given
+    everything else that is selected. Listed from most to least relevant.
+    """
+    # Selecting the value opens an override file which already exists.
+    EXACT = "exact"
+    # No file for exactly this selection, but there are for more specific ones.
+    # (Ex: The sequence has no overrides, but one of its shots does)
+    INSIDE = "inside"
+    # The value is only used by overrides for other selections. (Ex: The user
+    # has an override, but not for the selected shot)
+    ELSEWHERE = "elsewhere"
+    NONE = None
+
+    ORDER = (EXACT, INSIDE, ELSEWHERE, NONE)
+
+
 class ValueSuggestion(object):
     """ A value suggested for a context layer.
 
     Attributes:
         value (str): The value.
-        has_config (bool): Whether config files already exist that use the value.
         from_source (bool): Whether the layer's value source produced it.
+        contexts (dict): OverrideStatus -> list[Context] of the override files
+            using the value.
     """
 
-    def __init__(self, value, has_config, from_source):
+    def __init__(self, value, from_source=False):
         self.value = value
-        self.has_config = has_config
         self.from_source = from_source
+        self.contexts = {}
+
+    @property
+    def status(self):
+        """ The most relevant OverrideStatus. """
+        for status in OverrideStatus.ORDER:
+            if self.contexts.get(status):
+                return status
+        return OverrideStatus.NONE
+
+    @property
+    def has_config(self):
+        return self.status is not OverrideStatus.NONE
 
     def __repr__(self):
-        return "ValueSuggestion({!r}, has_config={}, from_source={})".format(
-            self.value, self.has_config, self.from_source)
+        return "ValueSuggestion({!r}, status={}, from_source={})".format(
+            self.value, self.status, self.from_source)
 
 
 class Resolution(object):
@@ -208,15 +238,27 @@ class LayeredConfig(object):
         for later_layer in group.layers[depth:]:
             context_values.pop(later_layer.key, None)
 
-        configured = set(self.known_values(group_name, parent_values))
-        sourced = self._cached_source_values(layer, context_values)
-
         suggestions = {}
-        for value in sourced:
-            suggestions[value] = ValueSuggestion(value, has_config=value in configured, from_source=True)
-        for value in configured:
-            if value not in suggestions:
-                suggestions[value] = ValueSuggestion(value, has_config=True, from_source=False)
+        for value in self._cached_source_values(layer, context_values):
+            suggestions[value] = ValueSuggestion(value, from_source=True)
+
+        for existing in self.existing_contexts()[0]:
+            selection = existing.selection(group_name)
+            if len(selection) <= depth or selection[:depth] != parent_values:
+                continue
+            value = selection[depth]
+
+            # The context that selecting this value would switch to.
+            candidate = context.with_selection(group_name, parent_values + (value,))
+            if existing == candidate:
+                status = OverrideStatus.EXACT
+            elif existing.contains(candidate):
+                status = OverrideStatus.INSIDE
+            else:
+                status = OverrideStatus.ELSEWHERE
+
+            suggestion = suggestions.setdefault(value, ValueSuggestion(value))
+            suggestion.contexts.setdefault(status, []).append(existing)
         return sorted(suggestions.values(), key=lambda suggestion: suggestion.value.lower())
 
     def is_allowed_value(self, context, group_name, depth, value):

@@ -6,7 +6,7 @@ import tempfile
 import types
 import unittest
 
-from wolfkrow.config import LayeredConfig, Schema
+from wolfkrow.config import LayeredConfig, Schema, merge
 from wolfkrow.config.values import source_values
 
 
@@ -103,6 +103,49 @@ class TestValueSources(unittest.TestCase):
         self.assertTrue(layered.is_allowed_value(context, "Show", 2, "RND_010"))
         self.assertFalse(layered.is_allowed_value(context, "Show", 2, "RND_999"))
         self.assertTrue(layered.is_allowed_value(context, "User", 0, "anyone"))
+
+    def test_override_status_depends_on_selection(self):
+        """ Values are marked by whether an override exists for exactly the
+        current selection, not just anywhere.
+        """
+        schema = Schema.from_dict({"groups": [
+            {"name": "Show", "layers": ["SHOW", "SEQUENCE", "SHOT"]},
+            {"name": "User", "layers": ["USER"]},
+        ]})
+        layered = LayeredConfig.create(os.path.join(self.root, "config"), schema, {"tasks": {}})
+        for values in (
+            {"SHOW": "AVG", "SEQUENCE": "RND", "SHOT": "RND_010", "USER": "jacob"},
+            {"USER": "tom"},
+        ):
+            layered.save(schema.context(values), {"tasks": {"a": {"task_type": "FileCopy"}}})
+
+        def status(group, depth, **values):
+            suggestions = layered.suggested_values(schema.context(values), group, depth)
+            return {s.value: s.status for s in suggestions}
+
+        shot = dict(SHOW="AVG", SEQUENCE="RND", SHOT="RND_010")
+        self.assertEqual(status("User", 0, **shot), {"jacob": "exact", "tom": "elsewhere"})
+        self.assertEqual(status("User", 0, SHOW="AVG"), {"jacob": "inside", "tom": "elsewhere"})
+        self.assertEqual(status("User", 0, SHOW="AVG", SEQUENCE="RND", SHOT="RND_020"),
+            {"jacob": "elsewhere", "tom": "elsewhere"})
+        self.assertEqual(status("User", 0), {"jacob": "inside", "tom": "exact"})
+
+        # The shot has no override of its own, only one combined with a user.
+        self.assertEqual(status("Show", 2, SHOW="AVG", SEQUENCE="RND"), {"RND_010": "inside"})
+        self.assertEqual(status("Show", 2, SHOW="AVG", SEQUENCE="RND", USER="jacob"), {"RND_010": "exact"})
+
+    def test_changed_paths(self):
+        patch = {"tasks": {
+            "a": {"x": {"$original": 1, "$updated": 2}, "y": 3},
+            "b": {"$updated": {"task_type": "FileCopy"}},
+            "c": {"$original": {}, "$removed": True},
+        }}
+        self.assertEqual(merge.changed_paths(patch), [
+            (("tasks", "a", "x"), "changed"),
+            (("tasks", "a", "y"), "changed"),
+            (("tasks", "b"), "added"),
+            (("tasks", "c"), "removed"),
+        ])
 
     def test_schema_round_trip(self):
         data = {"groups": [{"name": "App", "layers": [

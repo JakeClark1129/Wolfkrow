@@ -517,6 +517,23 @@ def diff(inherited, edited, previous=MISSING):
     return make_change(inherited, edited)
 
 
+def changed_paths(patch, path=()):
+    """ Lists what a patch changes, as (path, kind) tuples. The kind is one of
+    "added", "removed" or "changed". Used to summarize an override file.
+    """
+    path = tuple(path)
+    if is_record(patch):
+        if UPDATED not in patch:
+            return [(path, "removed")]
+        return [(path, "changed" if ORIGINAL in patch else "added")]
+    if isinstance(patch, dict) and patch:
+        result = []
+        for key, value in patch.items():
+            result.extend(changed_paths(value, path + (key,)))
+        return result
+    return [(path, "changed")] if path else []
+
+
 def strip_records(patch):
     """ Converts a patch to plain values. (Useful for displaying a layer on its own) """
     if is_record(patch):
