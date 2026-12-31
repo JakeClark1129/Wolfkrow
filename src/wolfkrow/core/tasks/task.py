@@ -688,6 +688,10 @@ class Task(with_metaclass(TaskType, object)):
             "attributes": [attr.describe() for attr in cls.task_attributes.values()],
             "inputs": list(cls.io_attributes["inputs"].keys()),
             "outputs": list(cls.io_attributes["outputs"].keys()),
+            # Internal tasks are only created by other tasks (Ex: as sub-tasks), 
+            # so tools shouldn't offer them for users to add. Set `internal = True`
+            # on the Task class. (Not inherited, so each class opts in)
+            "internal": bool(cls.__dict__.get("internal", False)),
         }
 
     def validate(self):

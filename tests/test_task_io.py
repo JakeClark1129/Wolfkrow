@@ -76,6 +76,9 @@ class TestConnections(unittest.TestCase):
         # Abstract base tasks are hidden.
         self.assertNotIn("FileOperation", descriptions)
         self.assertNotIn("SequenceTask", descriptions)
+        # Internal tasks are described, but flagged.
+        self.assertTrue(descriptions["NukeRenderRun"]["internal"])
+        self.assertFalse(descriptions["NukeRender"]["internal"])
 
         nuke_render = descriptions["NukeRender"]
         self.assertEqual(nuke_render["inputs"], ["source", "input_start_frame", "input_end_frame"])

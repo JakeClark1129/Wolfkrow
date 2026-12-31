@@ -66,5 +66,12 @@ tasks:
   stored in the config like any other attribute, so it is inherited and
   overridden like everything else.
 
+Task classes can also set:
+
+* `abstract = True`: A base class only. Not described at all.
+* `internal = True`: Only created by other tasks (Ex: `NukeRenderRun`, the
+  sub-task of `NukeRender`). Described, so configs using it still display, but
+  the editor doesn't offer it in its list of task types.
+
 `wolfkrow_describe_tasks` prints a JSON description of every task type. This is
 what the Wolfkrow Editor uses to build its nodes.

@@ -701,6 +701,10 @@ class NukeRenderRun(NukeTask, SequenceTask):
         Will create a Write node at the bottom of the node graph with the specified settings.
     """
 
+    # Only created by NukeRender as a sub-task. Not shown in the Wolfkrow 
+    # Editor's list of task types.
+    internal = True
+
     script = TaskAttribute(default_value=None, configurable=True, attribute_type=str, 
         description="list of nuke scripts to concatenate together. Python scripts will be executed."
     )
