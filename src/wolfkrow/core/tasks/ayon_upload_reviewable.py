@@ -3,6 +3,7 @@
 
 import os
 
+from wolfkrow.core.connections import IO, Types
 from wolfkrow.core.tasks.task import TaskAttribute
 from wolfkrow.core.tasks.ayon_task import AyonTask
 from wolfkrow.core.tasks.task_exceptions import TaskException
@@ -14,6 +15,7 @@ class AyonUploadReviewable(AyonTask):
     """
 
     version_id = TaskAttribute(
+        io=IO.INPUT, types=Types.AYON_VERSION_ID,
         default_value=None,
         required=True,
         configurable=True,
@@ -22,6 +24,7 @@ class AyonUploadReviewable(AyonTask):
     )
 
     path = TaskAttribute(
+        io=IO.INPUT, types=Types.FILE,
         default_value=None,
         required=True,
         configurable=True,

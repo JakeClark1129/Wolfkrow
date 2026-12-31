@@ -56,6 +56,11 @@ tasks:
   is printed. This allows outputs which are only known at runtime (Ex: the id of
   a created SG entity) to be passed on.
 
+* The exception is the frame range of a sequence task, which is fixed when it is
+  exported. It has already been split into chunks by the time it runs.
+* If a required input never receives a value, the task fails with an error
+  naming the output it was waiting for.
+
 ## Other UI attributes
 
 * `display_in_ui`: Whether the attribute is shown on the node in the Wolfkrow Editor.

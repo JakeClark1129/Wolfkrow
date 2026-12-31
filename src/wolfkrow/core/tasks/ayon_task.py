@@ -28,6 +28,9 @@ class AyonTask(Task):
             variables on the workers where you can.
     """
 
+    # Base class only. Not shown in the Wolfkrow Editor's task list.
+    abstract = True
+
     ayon_server_url = TaskAttribute(
         default_value=None,
         required=False,
@@ -60,13 +63,14 @@ class AyonTask(Task):
         self._ayon = None
 
     def validate(self):
-        """ Checks that every required TaskAttribute has a value.
+        """ Checks that every required TaskAttribute has a value, or is connected
+        to an output that will provide it at runtime.
 
         Raises:
             TaskValidationException: A required TaskAttribute is missing.
         """
         for attr_name, attr in list(self.task_attributes.items()):
-            if attr.required is True and getattr(self, attr_name) is None:
+            if attr.required is True and getattr(self, attr_name) is None and attr_name not in (self.input_sources or {}):
                 raise TaskValidationException("Required argument {arg} not supplied.".format(
                     arg=attr_name
                 ))

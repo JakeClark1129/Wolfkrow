@@ -5,6 +5,7 @@ import os
 import platform
 
 from wolfkrow.core.sequence_utils import expand_frames, find_frame_token
+from wolfkrow.core.connections import IO, Types
 from wolfkrow.core.tasks.task import TaskAttribute
 from wolfkrow.core.tasks.ayon_task import AyonTask, make_rootless
 from wolfkrow.core.tasks.task_exceptions import TaskException
@@ -29,6 +30,7 @@ class AyonCreateRepresentation(AyonTask):
     """
 
     version_id = TaskAttribute(
+        io=IO.INPUT, types=Types.AYON_VERSION_ID,
         default_value=None,
         required=True,
         configurable=True,
@@ -45,6 +47,7 @@ class AyonCreateRepresentation(AyonTask):
     )
 
     path = TaskAttribute(
+        io=IO.INPUT, types=Types.FILE,
         default_value=None,
         required=True,
         configurable=True,
@@ -53,6 +56,7 @@ class AyonCreateRepresentation(AyonTask):
     )
 
     start_frame = TaskAttribute(
+        io=IO.INPUT, types=Types.START_FRAME,
         default_value=None,
         required=False,
         configurable=True,
@@ -61,6 +65,7 @@ class AyonCreateRepresentation(AyonTask):
     )
 
     end_frame = TaskAttribute(
+        io=IO.INPUT, types=Types.END_FRAME,
         default_value=None,
         required=False,
         configurable=True,
@@ -69,6 +74,7 @@ class AyonCreateRepresentation(AyonTask):
     )
 
     representation_id = TaskAttribute(
+        io=IO.OUTPUT, types=Types.AYON_REPRESENTATION_ID,
         default_value=None,
         required=False,
         configurable=True,
@@ -272,6 +278,7 @@ class AyonCreateRepresentation(AyonTask):
                 attrib=attributes,
                 data=data,
             )
+            self.representation_id = existing["id"]
             print("Updated representation '{}' with {} file(s) ({}).".format(
                 self.representation_name, len(files), existing["id"]
             ))
@@ -286,6 +293,7 @@ class AyonCreateRepresentation(AyonTask):
             data=data,
             representation_id=self.representation_id,
         )
+        self.representation_id = representation_id
         print("Created representation '{}' with {} file(s) ({}).".format(
             self.representation_name, len(files), representation_id
         ))

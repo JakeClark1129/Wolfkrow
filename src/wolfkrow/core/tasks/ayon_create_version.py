@@ -1,6 +1,7 @@
 """ Module implementing the AyonCreateVersion task.
 """
 
+from wolfkrow.core.connections import IO, Types
 from wolfkrow.core.tasks.task import TaskAttribute
 from wolfkrow.core.tasks.ayon_task import AyonTask
 from wolfkrow.core.tasks.task_exceptions import TaskException
@@ -30,6 +31,7 @@ class AyonCreateVersion(AyonTask):
     )
 
     version_id = TaskAttribute(
+        io=IO.OUTPUT, types=Types.AYON_VERSION_ID,
         default_value=None,
         required=False,
         configurable=True,
@@ -39,6 +41,7 @@ class AyonCreateVersion(AyonTask):
     )
 
     product_id = TaskAttribute(
+        io=IO.INPUT, types=Types.AYON_PRODUCT_ID,
         default_value=None,
         required=True,
         configurable=True,
@@ -47,6 +50,7 @@ class AyonCreateVersion(AyonTask):
     )
 
     task_id = TaskAttribute(
+        io=IO.INPUT, types=Types.AYON_TASK_ID,
         default_value=None,
         required=False,
         configurable=True,
@@ -147,5 +151,6 @@ class AyonCreateVersion(AyonTask):
             status=self.status,
             version_id=self.version_id,
         )
+        self.version_id = version_id
         print("Created version {} ({}).".format(self.version_number, version_id))
         return 0

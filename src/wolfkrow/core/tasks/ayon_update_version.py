@@ -1,6 +1,7 @@
 """ Module implementing the AyonUpdateVersion task.
 """
 
+from wolfkrow.core.connections import IO, Types
 from wolfkrow.core.tasks.task import TaskAttribute
 from wolfkrow.core.tasks.ayon_task import AyonTask
 from wolfkrow.core.tasks.task_exceptions import TaskValidationException
@@ -12,6 +13,7 @@ class AyonUpdateVersion(AyonTask):
     """
 
     version_id = TaskAttribute(
+        io=IO.INPUT, types=Types.AYON_VERSION_ID,
         default_value=None,
         required=True,
         configurable=True,

@@ -363,6 +363,13 @@ class TaskGraph(object):
             else:
                 setattr(task, input_name, value)
 
+            # The frame range of a chunkable task is split up when it is exported,
+            # and each chunk is given its own part of it. It can't be replaced at
+            # runtime, or every chunk would process the full range.
+            if value is not None and task.chunkable and input_name in ("start_frame", "end_frame"):
+                input_sources.pop(input_name, None)
+                continue
+
             input_sources[input_name] = {
                 "task": upstream.full_name,
                 "attribute": output_name,

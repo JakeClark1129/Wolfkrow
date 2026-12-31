@@ -200,3 +200,10 @@ class Types(object):
 
     SG_ENTITY_TYPE = ["str", "sg_entity_type"]
     SG_ID = ["int", "sg_id"]
+
+    # AYON ids are all 32 character strings, so each kind is its own type.
+    AYON_FOLDER_ID = ["str", "ayon_folder_id"]
+    AYON_TASK_ID = ["str", "ayon_task_id"]
+    AYON_PRODUCT_ID = ["str", "ayon_product_id"]
+    AYON_VERSION_ID = ["str", "ayon_version_id"]
+    AYON_REPRESENTATION_ID = ["str", "ayon_representation_id"]

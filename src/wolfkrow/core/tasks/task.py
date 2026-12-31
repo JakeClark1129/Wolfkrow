@@ -13,6 +13,7 @@ import logging
 import os
 import textwrap
 import traceback
+import uuid
 
 from weakref import WeakKeyDictionary
 
@@ -626,8 +627,12 @@ class Task(with_metaclass(TaskType, object)):
             directory = os.path.dirname(self.outputs_file)
             if directory and not os.path.isdir(directory):
                 os.makedirs(directory)
-            with open(self.outputs_file, "w") as handle:
+            # Written to a temporary file first, as several chunks of the same task
+            # may finish at the same time on different machines.
+            partial_file = "{}.{}.tmp".format(self.outputs_file, uuid.uuid4().hex)
+            with open(partial_file, "w") as handle:
                 json.dump(outputs, handle, indent=4, default=str)
+            os.replace(partial_file, self.outputs_file)
         except (OSError, IOError, TypeError, ValueError) as exception:
             logging.warning("Unable to write outputs for task '%s' to '%s': %s" % (
                 self.full_name, self.outputs_file, exception
@@ -646,6 +651,9 @@ class Task(with_metaclass(TaskType, object)):
             output_name = source.get("attribute")
             if not outputs_file or not output_name:
                 continue
+
+            # Resolved, so that path swaps apply when the farm runs a different OS.
+            outputs_file = self.resolver.resolve(outputs_file)
 
             if outputs_file not in outputs_cache:
                 outputs_cache[outputs_file] = None
@@ -674,6 +682,17 @@ class Task(with_metaclass(TaskType, object)):
                 )
             )
             setattr(self, input_name, runtime_value)
+
+        # Values which are only known at runtime can't be checked when exporting.
+        for input_name, source in input_sources.items():
+            if self.task_attributes[input_name].required and getattr(self, input_name) is None:
+                raise TaskException(
+                    "Required input '%s' of task '%s' never received a value from output "
+                    "'%s' of task '%s'. (Expected in: %s)" % (
+                        input_name, self.full_name, source.get("attribute"),
+                        source.get("task"), source.get("outputs_file"),
+                    )
+                )
 
     @classmethod
     def describe(cls):

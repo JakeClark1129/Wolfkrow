@@ -168,6 +168,62 @@ class TestTaskIO(WolfkrowTestCase):
         with self.assertRaises(TaskGraphException):
             task_graph.export_tasks(temp_dir=self.temp)
 
+    def _export_connected_sequence(self, deadline):
+        from wolfkrow.core.engine.task_graph import TaskGraph
+        task_graph = TaskGraph("chunks")
+        task_graph.add_task(TestTask_Outputs(name="up", start_frame=1001, end_frame=1020))
+        task_graph.add_task(all_tasks["TestSequence"](
+            name="seq", start_frame="IO<up:start_frame>", end_frame="IO<up:end_frame>", chunk_size=10))
+        exported = task_graph.export_tasks(temp_dir=self.temp, deadline=deadline)
+        # Run the upstream task, so that its outputs file exists.
+        with open(exported["up"].json_args_file) as handle:
+            TestTask_Outputs.from_dict(json.load(handle))()
+        return [export for name, export in sorted(exported.items()) if name != "up"]
+
+    def _run_args(self, export, *extra):
+        """ Re-creates the task the way wolfkrow_run_task does. """
+        from unittest import mock
+        from wolfkrow.scripts import wolfkrow_run_task
+        argv = ["run", "--task_name", "TestSequence", "--json_args_file", export.json_args_file] + list(extra)
+        with mock.patch("sys.argv", argv):
+            _, task_args = wolfkrow_run_task.parse_args()
+        task = all_tasks["TestSequence"].from_dict(task_args)
+        task.load_runtime_inputs()
+        return task
+
+    def test_deadline_chunks_keep_their_frame_range(self):
+        """ Deadline passes each chunk its own frame range. """
+        export, = self._export_connected_sequence(deadline=True)
+        self.assertEqual((export.task.start_frame, export.task.end_frame), (1001, 1020))
+        task = self._run_args(export, "--start_frame", "1009", "--end_frame", "1012")
+        self.assertEqual((task.start_frame, task.end_frame), (1009, 1012))
+
+    def test_local_chunks_keep_their_frame_range(self):
+        exports = self._export_connected_sequence(deadline=False)
+        ranges = [(t.start_frame, t.end_frame) for t in (self._run_args(export) for export in exports)]
+        self.assertEqual(ranges, [(1001, 1010), (1011, 1020)])
+
+    def test_missing_required_runtime_input_fails(self):
+        from wolfkrow.core.tasks.task_exceptions import TaskException
+        task = all_tasks["ShotgunUploadMedia"](name="upload", source="/a.mov", input_sources={
+            "shotgun_id": {"task": "create", "attribute": "entity_id", "outputs_file": "/does/not/exist.json"}})
+        with self.assertRaisesRegex(TaskException, "shotgun_id.*entity_id.*create"):
+            task.load_runtime_inputs()
+
+    def test_outputs_file_is_path_swapped(self):
+        """ The outputs file may have been exported on another OS. """
+        import platform
+        with open(os.path.join(self.temp, "up.outputs.json"), "w") as handle:
+            json.dump({"runtime_value": 7}, handle)
+        this_os = {"Linux": "linux", "Darwin": "darwin", "Windows": "windows"}[platform.system()]
+        swap = {"X:/farm": {this_os: [self.temp], "other": ["X:/farm"]}}
+        task = TestTask_Inputs(name="down", path_swap_lookup=swap, input_sources={
+            "runtime_value": {"task": "up", "attribute": "runtime_value", "outputs_file": "X:/farm/up.outputs.json"}})
+        if task.resolver.resolve("X:/farm/a") == "X:/farm/a":
+            self.skipTest("path swap keys differ")
+        task.load_runtime_inputs()
+        self.assertEqual(task.runtime_value, 7)
+
 
 if __name__ == "__main__":
     unittest.main()
