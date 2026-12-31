@@ -59,6 +59,14 @@ Example:
         task_graph.execute_deadline()
 ```
 
+# Documentation
+
+* [Layered configs](documentation/layered_config.md): Overrides per show, shot, user, etc...
+* [Integrating tools](documentation/integrating_tools.md): Updating a tool that submits Wolfkrow jobs to use layered configs.
+* [Deployment](documentation/deployment.md): Installing and testing a new version next to the current one.
+* [Task inputs and outputs](documentation/task_io.md): Connecting tasks together.
+* [Loader](documentation/loader.md), [Tasks](documentation/task.md), [Resolver](documentation/resolver.md), [wolfkrow.yml](documentation/wolfkrow_config.md)
+
 # Definitions
 
 * Task: A defined re-usable piece of work which is configured in the wolfkrow.yml file. Ex: `NukeRender` which allows you to define a custom render task using Nuke.

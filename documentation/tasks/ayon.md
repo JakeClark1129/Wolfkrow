@@ -27,7 +27,22 @@ The `ayon_server_url` and `ayon_api_key` TaskAttributes can be set instead, e.g.
 
 # Passing ids between tasks
 
-Tasks can't pass results to each other, so a task can't tell the next one the id of what it created. Instead, make the ids before the job is built and pass them in as replacements. AYON ids are 32 hex characters, and `ayon_api.utils.create_entity_id()` makes new ones.
+The simplest way is to connect them. The ids are outputs of the create tasks, which are only known once they have run, and are passed on at runtime (See [task_io.md](../task_io.md)). This also passes on the right id when the product already exists:
+
+```yaml
+  create_version:
+    task_type: AyonCreateVersion
+    product_id: IO<create_product:product_id>
+    ...
+  register_exr:
+    task_type: AyonCreateRepresentation
+    version_id: IO<create_version:version_id>
+    path: IO<render:destination>
+```
+
+One caveat: without a pre-made `version_id`, re-running AyonCreateVersion can't tell that its version already exists, so set one if the task may be re-run.
+
+Alternatively, make the ids before the job is built and pass them in as replacements. AYON ids are 32 hex characters, and `ayon_api.utils.create_entity_id()` makes new ones.
 
 * Versions and representations: pass a new `version_id` / `representation_id`, and use the same replacement in the later tasks.
 * Products: a product is shared by every publish, so it may already exist. Look it up before building the job: pass its existing id as `product_id`, or a new id if it doesn't exist yet. Give the same `product_id` to AyonCreateProduct and AyonCreateVersion. AyonCreateProduct leaves an existing product alone, and prints a warning if its id doesn't match `product_id`.

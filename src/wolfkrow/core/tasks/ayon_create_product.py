@@ -1,6 +1,7 @@
 """ Module implementing the AyonCreateProduct task.
 """
 
+from wolfkrow.core.connections import IO, Types
 from wolfkrow.core.tasks.task import TaskAttribute
 from wolfkrow.core.tasks.ayon_task import AyonTask
 from wolfkrow.core.tasks.task_exceptions import TaskException
@@ -16,6 +17,7 @@ class AyonCreateProduct(AyonTask):
     """
 
     folder_id = TaskAttribute(
+        io=IO.INPUT, types=Types.AYON_FOLDER_ID,
         default_value=None,
         required=True,
         configurable=True,
@@ -48,11 +50,13 @@ class AyonCreateProduct(AyonTask):
     )
 
     product_id = TaskAttribute(
+        io=IO.OUTPUT, types=Types.AYON_PRODUCT_ID,
         default_value=None,
         required=False,
         configurable=True,
         attribute_type=str,
-        description="The id to create the product with (32 hex characters). Optional."
+        description="The id to create the product with (32 hex characters). Optional. "
+            "After running, this is the id of the product that was created or found."
     )
 
     attributes = TaskAttribute(
@@ -96,6 +100,8 @@ class AyonCreateProduct(AyonTask):
                 # Later tasks given product_id won't find this product.
                 print("Warning: product_id {} doesn't match the existing product's "
                       "id {}.".format(self.product_id, existing["id"]))
+            # Tasks connected to the product_id output receive the actual id.
+            self.product_id = existing["id"]
             return 0
 
         # No product has this name on the folder, so if the id is already
@@ -122,5 +128,6 @@ class AyonCreateProduct(AyonTask):
             self.folder_id,
             **kwargs
         )
+        self.product_id = product_id
         print("Created product '{}' ({}).".format(self.product_name, product_id))
         return 0

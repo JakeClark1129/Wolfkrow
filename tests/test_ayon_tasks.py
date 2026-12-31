@@ -276,5 +276,55 @@ class TestAyonTasks(WolfkrowTestCase):
             make_task(AyonUpdateVersion, fake, version_id="v1").validate()
 
 
+class TestAyonConnections(unittest.TestCase):
+
+    def test_connect_all(self):
+        from wolfkrow.core import connections
+        from wolfkrow.core.tasks import all_tasks
+
+        def connect(upstream, downstream):
+            outputs = {n: a.types for n, a in all_tasks[upstream].io_attributes["outputs"].items()}
+            inputs = {n: a.types for n, a in all_tasks[downstream].io_attributes["inputs"].items()}
+            return sorted(connections.connect_all(outputs, inputs)[0])
+
+        self.assertEqual(connect("AyonCreateProduct", "AyonCreateVersion"), [("product_id", "product_id")])
+        self.assertEqual(connect("AyonCreateVersion", "AyonUpdateVersion"), [("version_id", "version_id")])
+        self.assertEqual(connect("AyonCreateVersion", "AyonCreateRepresentation"), [("version_id", "version_id")])
+        self.assertEqual(connect("NukeRender", "AyonCreateRepresentation"), [
+            ("destination", "path"), ("render_end_frame", "end_frame"), ("render_start_frame", "start_frame")])
+
+    def test_ids_are_passed_on_at_runtime(self):
+        """ The product already exists with an id that isn't known when exporting. """
+        import json, tempfile
+        from unittest import mock
+        from wolfkrow.core.engine.task_graph import TaskGraph
+        from wolfkrow.core.tasks import all_tasks
+        product_class, version_class = all_tasks["AyonCreateProduct"], all_tasks["AyonCreateVersion"]
+        temp = tempfile.mkdtemp()
+
+        task_graph = TaskGraph("ayon")
+        task_graph.add_task(version_class(name="version", project_name="p", version_number=3,
+            product_id="IO<product:product_id>", command_line_executable="x"))
+        task_graph.add_task(product_class(name="product", project_name="p", folder_id="f",
+            product_name="plate", product_type="plate", command_line_executable="x"))
+        exported = task_graph.export_tasks(temp_dir=temp)
+
+        def rebuild(name, task_class):
+            with open(exported[name].json_args_file) as handle:
+                task = task_class.from_dict(json.load(handle))
+            task._ayon = mock.Mock()
+            return task
+
+        product = rebuild("product", product_class)
+        product._ayon.get_product_by_name.return_value = {"id": "existing_id"}
+        self.assertEqual(product(), 0)
+
+        version = rebuild("version", version_class)
+        version._ayon.create_version.return_value = "new_version_id"
+        self.assertEqual(version(), 0)
+        self.assertEqual(version._ayon.create_version.call_args[0][2], "existing_id")
+        self.assertEqual(version.get_output_values(), {"version_id": "new_version_id"})
+
+
 if __name__ == "__main__":
     unittest.main()
