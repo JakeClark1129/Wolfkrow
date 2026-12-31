@@ -269,8 +269,13 @@ class TaskGraph(object):
 
             exported_task_names = [export.task.full_name for export in exported]
 
-            if len(exported) > 1:
-                for exported_task in exported[1:]:
+            # Tasks which aren't in the graph yet: sub-tasks, and the chunks of a 
+            # sequence task. All of a sequence task's chunks are new (Including the
+            # first), as they replace the original task.
+            new_exports = [export for export in exported if export.task.full_name != task.full_name]
+
+            if new_exports:
+                for exported_task in new_exports:
                     self.add_task(exported_task.task, prefix=self._prefix)
                     # Update the new tasks to depend on the original task.
                     self.add_dependency(exported_task.task, task.name)
@@ -287,7 +292,7 @@ class TaskGraph(object):
                         continue
 
                     if task.name in task2.dependencies:
-                        for exported_task in exported[1:]:
+                        for exported_task in new_exports:
                             self.add_dependency(task2, exported_task.task.name)
 
             for exported_task in exported:

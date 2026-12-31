@@ -203,6 +203,20 @@ class TestTaskIO(WolfkrowTestCase):
         ranges = [(t.start_frame, t.end_frame) for t in (self._run_args(export) for export in exports)]
         self.assertEqual(ranges, [(1001, 1010), (1011, 1020)])
 
+    def test_every_local_chunk_is_in_the_graph(self):
+        """ The first chunk used to be left out, so it silently never ran. """
+        import networkx
+        from wolfkrow.core.engine.task_graph import TaskGraph
+        for chunk_size, expected in ((10, ["seq_1001-1010", "seq_1011-1020"]), (50, ["seq_1001-1020"])):
+            task_graph = TaskGraph("chunks")
+            task_graph.add_task(all_tasks["TestSequence"](
+                name="seq", start_frame=1001, end_frame=1020, chunk_size=chunk_size))
+            task_graph.add_task(TestTask_Outputs(name="after", dependencies=["seq"]))
+            exported = task_graph.export_tasks(temp_dir=self.temp)
+            order = [name for name in networkx.topological_sort(task_graph._graph) if name in exported]
+            self.assertEqual(sorted(order[:-1]), expected)
+            self.assertEqual(order[-1], "after")
+
     def test_missing_required_runtime_input_fails(self):
         from wolfkrow.core.tasks.task_exceptions import TaskException
         task = all_tasks["ShotgunUploadMedia"](name="upload", source="/a.mov", input_sources={

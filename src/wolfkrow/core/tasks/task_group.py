@@ -27,6 +27,11 @@ class TaskGroup(Task):
 
     """
 
+    # TODO: Groups can't be exported with the "Json" export type, which is the
+    #   default for execute_local and execute_deadline. Hidden from the Wolfkrow
+    #   Editor until they can.
+    internal = True
+
     task_names = TaskAttribute(
         default_value=[], 
         configurable=True, 

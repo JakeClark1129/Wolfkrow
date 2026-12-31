@@ -15,6 +15,8 @@ setup(
     entry_points={
         'console_scripts': [
             'wolfkrow_run_task=wolfkrow.scripts.wolfkrow_run_task:main',
+            'wolfkrow_import_config=wolfkrow.scripts.wolfkrow_import_config:main',
+            'wolfkrow_smoke_test=wolfkrow.scripts.wolfkrow_smoke_test:main',
             'wolfkrow_describe_tasks=wolfkrow.scripts.wolfkrow_describe_tasks:main',
         ],
     },

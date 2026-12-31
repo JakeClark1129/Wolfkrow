@@ -101,3 +101,20 @@ class TestTask_Inputs(task.Task):
                 "runtime_value": self.runtime_value,
             }, handle)
         return 0
+
+
+class TestTask_Chunks(sequence_task.SequenceTask):
+    """ Test task which is split into chunks. Every chunk writes a file with the
+    frame range it was given. (See wolfkrow_smoke_test)
+    """
+    chunks_dir = task.TaskAttribute(attribute_type=str)
+
+    def setup(self):
+        pass
+
+    def run(self):
+        import os
+        name = "{}-{}.txt".format(self.start_frame, self.end_frame)
+        with open(os.path.join(self.chunks_dir, name), "w") as handle:
+            handle.write(name)
+        return 0

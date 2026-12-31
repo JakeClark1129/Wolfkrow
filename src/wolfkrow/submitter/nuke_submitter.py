@@ -16,6 +16,8 @@ from .source import SourceItem
 from .ui.source_item_model import SourceItemModel
 
 
+# A layered config (WOLFKROW_CONFIG_ROOT) replaces these search paths when it is
+# set. Its context is read from the environment. (See wolfkrow.config)
 wolfkrow_search_paths = [
     "X:/__pipeline/quick_publish_config/wolfkrow.yaml",
     "X:/$TK_PROJECT_NAME/_pipeline/quick_publish_config/wolfkrow.yaml",
@@ -50,7 +52,7 @@ class NukeUI(QtWidgets.QWidget):
         super().__init__(parent=parent)
 
         loader = wolfkrow.Loader(
-            config_file_paths=wolfkrow_search_paths,
+            config_file_paths=None if os.environ.get("WOLFKROW_CONFIG_ROOT") else wolfkrow_search_paths,
         )
         self.workflows = list(loader.config["workflows"].keys())
 
@@ -120,7 +122,7 @@ class NukeUI(QtWidgets.QWidget):
             report_data["total_source_items"][source_item.name] += 1
 
             loader = wolfkrow.Loader(
-                config_file_paths=wolfkrow_search_paths,
+                config_file_paths=None if os.environ.get("WOLFKROW_CONFIG_ROOT") else wolfkrow_search_paths,
                 replacements=source_item.replacements,
             )
             workflow_name = self.workflows[source_item.selected_workflow]
