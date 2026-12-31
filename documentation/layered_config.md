@@ -81,8 +81,10 @@ groups:
 * **path**: a glob. The name of every matching folder is a value. `{KEY}` is
   replaced by the selected value of that layer key (From any group), and
   environment variables are expanded, so the folder structure is entirely up to
-  the studio. Options: `files: true` (Include files), `match` (A regex values
-  must match), `exclude` (Patterns to skip).
+  the studio. It can also be a list of globs, to combine the folders from several
+  places. Ex: `path: ["/shows/{SHOW}/sequences/*", "/shows/{SHOW}/assets/*"]`.
+  Options: `files: true` (Include files), `match` (A regex values must match),
+  `exclude` (Patterns to skip).
 * **python**: `"module:function"`, called as `function(layer_key, context_values)`,
   returning a list of strings. Use it for anything else, such as ShotGrid or
   ftrack.

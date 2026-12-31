@@ -46,6 +46,19 @@ class TestValueSources(unittest.TestCase):
         # Not enough of the context is selected yet.
         self.assertEqual(source_values(spec, "SHOT", {"SHOW": "AVG"}), [])
 
+    def test_several_paths(self):
+        """ Ex: One layer for both sequences and assets. """
+        os.makedirs(os.path.join(self.shows, "AVG/assets/props/robot"))
+        os.makedirs(os.path.join(self.shows, "AVG/assets/_old"))
+        spec = {
+            "path": ["$WOLFKROW_TEST_SHOWS/{SHOW}/sequences/*", "$WOLFKROW_TEST_SHOWS/{SHOW}/assets/*"],
+            "exclude": ["_*"],
+        }
+        self.assertEqual(sorted(source_values(spec, "FOLDER", {"SHOW": "AVG"})), ["ABC", "RND", "props"])
+        # A show without assets.
+        self.assertEqual(source_values(spec, "FOLDER", {"SHOW": "XMEN"}), ["TST"])
+        self.assertEqual(source_values(spec, "FOLDER", {}), [])
+
     def test_python(self):
         module = types.ModuleType("wolfkrow_test_values")
         module.list_users = lambda layer_key, context: ["jacob", "tom", layer_key]

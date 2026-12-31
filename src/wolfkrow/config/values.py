@@ -34,7 +34,8 @@ Supported sources:
 * path: A glob. The name of every matching directory is a value. `{KEY}` is
   replaced by the context's value for that layer key (From any group), and
   environment variables are expanded. If a `{KEY}` it needs is not selected,
-  there are no values.
+  there are no values. Can also be a list of globs, to combine the folders from
+  several places. (Ex: Both sequences and assets)
     * files: true      Include files as well as directories.
     * match: regex     Only values matching the regex.
     * exclude: [glob]  Skip names matching any of these patterns.
@@ -73,8 +74,20 @@ class _Template(string.Formatter):
 
 
 def _from_path(spec, context_values):
+    paths = spec["path"]
+    if isinstance(paths, str):
+        paths = [paths]
+
+    values = []
+    for path in paths:
+        values.extend(_from_glob(path, spec, context_values))
+    return values
+
+
+def _from_glob(path, spec, context_values):
+    """ Returns the names matching a single glob of a path source. """
     template = _Template()
-    pattern = template.format(spec["path"], **context_values)
+    pattern = template.format(path, **context_values)
     if template.missing:
         return []
     pattern = os.path.expanduser(os.path.expandvars(pattern))
