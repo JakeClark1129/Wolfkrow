@@ -5,8 +5,6 @@ task_attribute_defaults:
   NukeRender:
     command_line_executable: "nuke"
     command_line_executable_args: ["-t"]
-    python_script_executable: "nuke"
-    python_script_executable_args: ["-t"]
 
 
 resolver_search_paths:

@@ -84,33 +84,13 @@ class SequenceTask(Task):
 
         return value
 
-    def _generate_bash_script_contents(self, job_name, temp_dir=None, deadline=False):
-        """ Overrides the default generate bash script method in order to tweak
-        the bash scripts generated for use on deadline.
-        """
-        bash_scripts = super(SequenceTask, self)._generate_bash_script_contents(
-            job_name, temp_dir=temp_dir, deadline=deadline
-        )
-
-        if deadline and self.start_frame is not None and self.end_frame is not None:
-            for index, (task, bash_script) in enumerate(bash_scripts):
-                # Replace deadlines <STARTFRAME> and <ENDFRAME> tokens in the bash 
-                # script with "$1" and "$2" because deadline we are modifying the 
-                # bash script so that deadline will pass the start and end frames 
-                # into the script.
-                bash_script = bash_script.replace("<STARTFRAME>", "$1")
-                bash_script = bash_script.replace("<ENDFRAME>", "$2")
-                bash_scripts[index] = (task, bash_script)
-
-        return bash_scripts
-
     def _export_sequence_task(self, export_method_name, export_method_args):
         """ Will split the given task into chunks by the frame range and export a task for each export.
             Or falls back to the default export process in some circumstances.
 
         Args:
             export_method_name (str): The name of the method to use to export the task.
-                Eg: "export_to_command_line", "export_to_python_script", etc...
+                Eg: "export_to_command_line"
             export_method_args (dict): Arg dict to give to the export method.
         """
         # Check if there is a deadline property passed into the export method.
@@ -163,7 +143,7 @@ class SequenceTask(Task):
         re-construct and run this task via command line.
 
         Args:
-            temp_dir (str): temp directory to write the stand alone Python script to.
+            temp_dir (str): temp directory to write the task's JSON args file to.
             deadline (bool): whether or not to prepare this task for Deadline.
         """
 
@@ -179,70 +159,4 @@ class SequenceTask(Task):
             export_method_args,
         )
 
-        return exported
-
-    def export_to_bash_script(self, job_name, temp_dir=None, deadline=False):
-        """ Uses the standard export to command line method, then writes that to 
-        a bash script.
-
-        Args:
-            job_name (str): name of the job this task is a part of. Only used in generation of the scripts name.
-
-        Kwargs:
-            temp_dir (str): temp directory to write the stand alone python script to.
-            deadline (bool): whether or not to prepare this task for deadline.
-        """
-
-        # We have a framed sequence task, so export the chunked tasks
-        export_method_name = "export_to_bash_script"
-        export_method_args = {
-            "job_name": job_name,
-            "temp_dir": temp_dir,
-            "deadline": deadline,
-        }
-        exported = self._export_sequence_task(export_method_name, export_method_args)
-
-        if deadline and self.start_frame is not None and self.end_frame is not None:
-            # Add Start and End frame tokens to the export for sequence tasks.
-            for index, export in enumerate(exported):
-                task, script_path = export
-                script_path = "{script_path} <STARTFRAME> <ENDFRAME>".format(script_path=script_path)
-                exported[index] = (task, script_path)
-
-        return exported
-
-    def export_to_python_script(self, job_name, temp_dir=None, deadline=False):
-        """ Will Export this task into a stand alone python script to allow for synchronous 
-            execution of many tasks among many machines. This is intended to be used 
-            alongside a distributed render manager (Something like Tractor2, or deadline).
-            
-            Note: This a fairly generic implementation that takes advantage of 
-                __repr__ on each task, then does some logic to determine imports 
-                required, then writes a .py file that can be executed on its own 
-                to execute this task.
-
-            Args:
-                job_name (str): name of the job this task is a part of. Only used in generation of the scripts name.
-
-            Kwargs:
-                temp_dir (str): temp directory to write the stand alone python script to.
-
-            returns:
-                (str) - The file path to the exported task.
-        """
-
-        # We have a framed sequence task, so export the chunked tasks
-        export_method_name = "export_to_python_script"
-        export_method_args = {
-            "job_name": job_name, 
-            "temp_dir": temp_dir
-        }
-        exported = self._export_sequence_task(export_method_name, export_method_args)
-
-        if deadline and self.start_frame is not None and self.end_frame is not None:
-            # Add Start and End frame tokens to the python script args for sequence tasks.
-            for index, export in enumerate(exported):
-                task, script_path = export
-                script_path = "{script_path} <STARTFRAME> <ENDFRAME>".format(script_path=script_path)
-                exported[index] = (task, script_path)
         return exported

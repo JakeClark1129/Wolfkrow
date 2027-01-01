@@ -88,5 +88,3 @@ class CommandLine(SequenceTask):
 
         return [task_export]
 
-    # TODO: We need to implement the run method, otherwise the PythonScript export 
-    # type won't work for this task type. It should be a subprocess call.

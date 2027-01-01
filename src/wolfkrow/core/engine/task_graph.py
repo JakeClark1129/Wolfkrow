@@ -225,8 +225,7 @@ class TaskGraph(object):
             its own dependents during execution?
 
             Kwargs:
-                export_type (str): *Deprecated* Should be set to Json. All other export methods are deprecated.
-                    the format that the Tasks get exported to.
+                export_type (str): Must be "Json". (See Task.export)
                 temp_dir (str): Path to use for temp files. Will default to the 
                     following values in order.
                     1) Value passed in to this argument
@@ -298,11 +297,6 @@ class TaskGraph(object):
             for exported_task in exported:
                 # Add this task to the exported tasks
                 exported_tasks[exported_task.task.full_name] = exported_task
-
-                # Deadline needs special tokens for quotes in order to work correctly.
-                if deadline and export_type == "BashScript" :
-                    executable = "<QUOTE>{}<QUOTE>".format(exported_task.executable)
-                    exported_task.executable = executable
 
         return exported_tasks
 

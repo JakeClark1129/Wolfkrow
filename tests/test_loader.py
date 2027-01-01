@@ -19,7 +19,6 @@ class TestLoader(WolfkrowTestCase):
 
         task_graph = loader.parse_workflow("test_nuke_render")
         self.assertTrue(task_graph._tasks['test_nuke_render'].command_line_executable_args == ["-t"])
-        self.assertTrue(task_graph._tasks['test_nuke_render'].python_script_executable_args == ["-t"])
 
 if __name__ == "__main__":
     unittest.main()

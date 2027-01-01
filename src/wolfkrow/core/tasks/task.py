@@ -23,6 +23,9 @@ from wolfkrow.core.tasks.task_exceptions import TaskException
 from wolfkrow.core.connections import IO, parse_io_token
 from future.utils import with_metaclass
 
+# Export types accepted by Task.export. "CommandLine" is an old name for "Json".
+EXPORT_TYPES = ("Json", "CommandLine")
+
 
 
 class TaskAttribute(object):
@@ -357,8 +360,6 @@ class Task(with_metaclass(TaskType, object)):
         description="whether or not this task is able to be run in Chunks. (Only relevant for Deadline submission.)"
     )
 
-    python_script_executable = TaskAttribute(display_in_ui=False, default_value=None, configurable=True, attribute_type=str, serialize=False)
-    python_script_executable_args = TaskAttribute(display_in_ui=False, default_value=None, configurable=True, attribute_type=list, serialize=False)
     command_line_executable = TaskAttribute(display_in_ui=False, default_value=None, configurable=True, attribute_type=str, serialize=False)
     command_line_executable_args = TaskAttribute(display_in_ui=False, default_value=None, configurable=True, attribute_type=list, serialize=False)
 
@@ -515,12 +516,6 @@ class Task(with_metaclass(TaskType, object)):
             sgtk=self.sgtk,
             sg=self._sg
         )
-
-        if self.python_script_executable is None:
-            self.python_script_executable = os.environ.get("WOLFKROW_DEFAULT_PYTHON_SCRIPT_EXECUTABLE")
-
-        if self.python_script_executable_args is None:
-            self.python_script_executable_args = os.environ.get("WOLFKROW_DEFAULT_PYTHON_SCRIPT_EXECUTABLE_ARGS")
 
         if self.command_line_executable is None:
             self.command_line_executable = os.environ.get("WOLFKROW_DEFAULT_COMMAND_LINE_EXECUTABLE")
@@ -859,130 +854,6 @@ class Task(with_metaclass(TaskType, object)):
 
         return [exported_task]
 
-    def _generate_bash_script_contents(self, job_name, temp_dir=None, deadline=False):
-        """
-        Generates the contents for a bash script export. Default implementation
-        is just based on the CommandLine export.
-
-        Args:
-            job_name (str): The name of the job that this task is a part of.
-                Only used to generate the script's name.
-
-        Kwargs:
-            temp_dir (str): temp directory to use for the command line export.
-            deadline (bool): whether or not to prepare this task for Deadline.
-        """
-        command_line_export = self.export_to_command_line(
-            job_name=job_name, temp_dir=temp_dir, deadline=deadline
-        )
-
-        bash_scripts = []
-        bash_script_template = textwrap.dedent(
-            """
-            #!/usr/bin/env bash
-
-            {command}
-            """
-        ).strip()
-
-        for task, bash_command in command_line_export:
-            bash_script = bash_script_template.format(command=bash_command)
-            bash_scripts.append((task, bash_script))
-
-        return bash_scripts
-
-    def export_to_bash_script(self, job_name, temp_dir=None, deadline=False):
-        """ Uses the standard export to command line method, then writes that to 
-        a bash script.
-
-        Args:
-            job_name (str): name of the job this task is a part of. Only used in generation of the scripts name.
-
-        Kwargs:
-            temp_dir (str): temp directory to write the stand alone python script to.
-            deadline (bool): whether or not to prepare this task for deadline.
-        """
-
-        bash_scripts = self._generate_bash_script_contents(job_name, deadline=deadline)
-
-        bash_script_exports = []
-
-        for task, bash_script in bash_scripts:
-            bash_script_path = task._get_script_path(
-                extension="sh", 
-                job_name=job_name,
-                temp_dir=temp_dir
-            )
-
-            with open(bash_script_path, 'w') as handle:
-                handle.write(bash_script)
-
-            # Ensure that the script is readonly for the person exporting. This 
-            # is due to a security vulnerability due to some Task types containing 
-            # sensitive data. Such as the SG tasks which may contain api keys or
-            # auth tokens.
-            # We also want to prevent write access to prevent someone modifying 
-            # the script between creation and execution.
-            # TODO: ensure this also works on Windows.
-            os.chmod(bash_script_path, 0o500) # Sets "r-x------" permissions
-
-            bash_script_exports.append((task, bash_script_path))
-
-        return bash_script_exports
-
-    def export_to_python_script(self, job_name, temp_dir=None, deadline=False):
-        """ Will Export this task into a stand alone python script in order to run this task later. 
-            
-            Note: This a fairly generic implementation that takes advantage of 
-                __repr__ on each task, then does some logic to determine imports 
-                required, then writes a .py file that can be executed on its own 
-                to execute this task.
-
-            Args:
-                job_name (str): name of the job this task is a part of. Only used in generation of the scripts name.
-
-            Kwargs:
-                temp_dir (str): temp directory to write the stand alone python script to.
-
-            returns:
-                (str) - The file path to the exported task.
-        """
-
-        if self.python_script_executable is None:
-            raise TaskException("WOLFKROW_DEFAULT_PYTHON_SCRIPT_EXECUTABLE variable undefined and no executable specified.")
-
-        file_path = self._get_script_path(
-            extension="py",
-            job_name=job_name,
-            temp_dir=temp_dir
-        )
-
-        obj_str = repr(self)
-        contents = """
-import sys
-from {module} import {obj_type}
-callable = {obj_str}
-ret = callable()
-sys.exit(ret)""".format(
-            module=self.__class__.__module__,
-            obj_type=self.__class__.__name__,
-            obj_str=obj_str
-        )
-
-        with open(file_path, 'w') as handle:
-            handle.write(contents)
-
-        # Ensure that the script is readonly for the person exporting. This 
-        # is due to a security vulnerability due to some Task types containing 
-        # sensitive data. Such as the SG tasks which may contain api keys or
-        # auth tokens.
-        # We also want to prevent write access to prevent someone modifying 
-        # the script between creation and execution.
-        # TODO: ensure this also works on Windows.
-        os.chmod(file_path, 0o500) # Sets "r-x------" permissions
-
-        return [(self, file_path)]
-
     def export(self, export_type="Json", temp_dir=None, job_name=None, deadline=False):
         """ Will Export this task in order to run later. This is to allow for 
             synchronous execution of many tasks among many machines. Intended 
@@ -990,17 +861,21 @@ sys.exit(ret)""".format(
             Tractor2, or deadline).
 
             Args:
-                export_type (str): *Deprecated* Should be "Json". All other export methods are deprecated.
-            
+                export_type (str): Must be "Json". ("CommandLine" is accepted
+                    as an old name for it.) The BashScript and PythonScript
+                    export types were removed.
+
             Kwargs:
-                temp_dir (str): Passed onto the PythonScript export method. 
-                    Used to choose where to write the python script to.
-                job_name (str): Passed onto the PythonScript export method. 
-                    Used to choose the name of the exported python script.
+                temp_dir (str): Where to write the task's JSON args file.
+                job_name (str): Used in the name of the JSON args file.
+                deadline (bool): Whether to prepare the task for Deadline.
 
             returns:
-                (self, created_obj) - created_obj will either be a command line string to run OR the file path to a python script.
+                list[TaskExport]: This task's export, followed by its sub tasks'.
         """
+        if export_type not in EXPORT_TYPES:
+            raise TaskException("Unknown export type: {}. Expected 'Json'. (The BashScript and "
+                "PythonScript export types were removed)".format(export_type))
 
         self.validate()
 
@@ -1033,26 +908,9 @@ sys.exit(ret)""".format(
         )
 
         # Export the parent task.
-        if export_type == "CommandLine":
-            exported_tasks.extend(
-                self.export_to_command_line(job_name, temp_dir=self.temp_dir, deadline=deadline)
-            )
-        elif export_type == "Json":
-            exported_tasks.extend(
-                self.export_to_command_line(job_name, temp_dir=self.temp_dir, deadline=deadline)
-            )
-        elif export_type == "BashScript":
-            exported_tasks.extend(self.export_to_bash_script(job_name, temp_dir=self.temp_dir, deadline=deadline))
-        elif export_type == "PythonScript":
-            exported_tasks.extend(self.export_to_python_script(job_name, temp_dir=self.temp_dir, deadline=deadline))
-        elif export_type == "Json":
-            exported_tasks.extend(
-                self.export_to_command_line(job_name, temp_dir=self.temp_dir, deadline=deadline)
-            )
-        else:
-            raise TaskException("Unknown export type: {}. Expected one of 'CommandLine', 'BashScript', or 'PythonScript'".format(
-                export_type
-            ))
+        exported_tasks.extend(
+            self.export_to_command_line(job_name, temp_dir=self.temp_dir, deadline=deadline)
+        )
 
         # Add the sub tasks to the exported tasks list.
         exported_tasks.extend(sub_tasks)

@@ -34,52 +34,22 @@ class TestTaskExport(WolfkrowTestCase):
         if os.path.exists("./test_temp"):
             shutil.rmtree("./test_temp", onerror=on_rm_error)
 
-    def test_BashScript_export(self):
-        """ Tests the standard Task export and execute local method. This test is 
-        meant to be a basic integration test to ensure that you are able to initialize
-        a Task Object, add it to a task graph, and the execute the task graph.
-
-        Tests BashScript export type.
-        """
-        job = task_graph.TaskGraph("test_BashScript_export")
-        t1 = TestSequence(name="Task1", start_frame=10, end_frame=25, dependencies=[], replacements={}, command_line_executable="test")
-
-        job.add_task(t1)
-
-        job.execute_local(export_type="BashScript")
-
-    def test_BashScript_export_deadline(self):
-        """ Tests the standard Task export and execute local method. This test is 
-        meant to be a basic integration test to ensure that you are able to initialize
-        a Task Object, add it to a task graph, and the execute the task graph.
-
-        Tests BashScript export type.
-        """
-
-        temp_dir = self.get_test_temp_dir()
-
-        job = task_graph.TaskGraph("test_BashScript_export")
-        t1 = TestSequence(name="Task1", start_frame=10, end_frame=25, dependencies=[], replacements={}, command_line_executable="test", temp_dir=temp_dir)
-
-        job.add_task(t1)
-
-        exports = job.export_tasks(export_type="BashScript", deadline=True)
-
-        script = exports["Task1"]["script"]
-        script_name = os.path.basename(script)
-        script_name = script_name[:-7] # Strip the last 7 characters. <QUOTE>
-
-        test_script_path = os.path.join(temp_dir, script_name)
-        test_script_path = "<QUOTE>{}<QUOTE>".format(test_script_path)
-
-        self.assertTrue(test_script_path == script, "Deadline export script did not end as expected.")
-
-    def test_BashScript_export_subtasks(self):
+    def test_Json_export_subtasks(self):
         """ Tests the export method for a Task which contains subtasks.
         """
         t1 = NukeRender(name="Task1", start_frame=10, end_frame=25, dependencies=[], replacements={}, command_line_executable="test", temp_dir="./test_temp")
 
-        t1.export(export_type="BashScript")
+        exported = t1.export(export_type="Json")
+        self.assertGreater(len(exported), 1)
+        for exported_task in exported:
+            self.assertTrue(os.path.isfile(exported_task.json_args_file))
+
+    def test_removed_export_types(self):
+        """ The BashScript and PythonScript export types were removed. """
+        t1 = TestTask_Successful(name="Task1", command_line_executable="test", temp_dir="./test_temp")
+        for export_type in ("BashScript", "PythonScript"):
+            with self.assertRaises(task_exceptions.TaskException):
+                t1.export(export_type=export_type)
 
 if __name__ == "__main__":
     unittest.main()
