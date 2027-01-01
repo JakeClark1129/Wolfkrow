@@ -337,6 +337,34 @@ class LayeredConfig(object):
             return {}
         return patch
 
+    def rebase(self, context, loaded_config, edited_config):
+        """ Re-applies edits onto the context's config as it is on disk now.
+
+        A tool (Ex: the editor) loads a context, edits it, and saves it later.
+        If another person changed any of the context's files in between, saving
+        the edited config as it is would silently undo their change. This
+        applies only the differences between the loaded and the edited config
+        to what the context resolves to now. Where both changed the same value,
+        the edit wins.
+
+        Args:
+            context (Context): The context being edited.
+            loaded_config (dict): The resolved config, as it was when loaded.
+            edited_config (dict): The loaded config, after the edits.
+
+        Returns:
+            tuple(dict, bool): The config to save, and whether the files on
+                disk had changed since the config was loaded.
+        """
+        current = self.resolve(context).config
+        if current == loaded_config:
+            return edited_config, False
+
+        edits = merge.diff(loaded_config, edited_config)
+        if edits is merge.MISSING:
+            return current, True
+        return merge.apply_patch(current, edits), True
+
     def save(self, context, edited_config):
         """ Saves the edited config for the context. Only the differences to the
         inherited config are written. If there are no differences, the context's

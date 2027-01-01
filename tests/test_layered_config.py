@@ -297,6 +297,86 @@ class TestLayeredConfig(unittest.TestCase):
         self.assertEqual(task.config_root, self.layered.root)
         self.assertEqual(task.config_context, {"APP": "Nuke"})
 
+    def _open(self, context):
+        """ Returns (loaded, edited) copies of a context's config, as a tool
+        which is about to edit it would hold them.
+        """
+        loaded = copy.deepcopy(self.layered.resolve(context).config)
+        return loaded, copy.deepcopy(loaded)
+
+    def test_rebase_unchanged(self):
+        user = self.schema.context(USER="ann")
+        loaded, edited = self._open(user)
+        edited["tasks"]["copy_to_publish"]["source"] = "/ann"
+        config, changed = self.layered.rebase(user, loaded, edited)
+        self.assertFalse(changed)
+        self.assertEqual(config, edited)
+
+    def test_rebase_keeps_lower_layer_changes(self):
+        """ Ann has her user context open. Bob adds a task to the base. Ann's
+        save must not remove it.
+        """
+        user = self.schema.context(USER="ann")
+        loaded, edited = self._open(user)
+        self._edit(self.schema.base_context(), lambda c: c["tasks"].update(added_by_bob={"task_type": "FileCopy"}))
+
+        edited["tasks"]["copy_to_publish"]["source"] = "/ann"
+        config, changed = self.layered.rebase(user, loaded, edited)
+        self.assertTrue(changed)
+        self.layered.save(user, config)
+
+        tasks = self.layered.resolve(user).config["tasks"]
+        self.assertIn("added_by_bob", tasks)
+        self.assertEqual(tasks["copy_to_publish"]["source"], "/ann")
+        self.assertNotIn("added_by_bob", self.layered.load_layer(user).get("tasks", {}))
+
+    def test_rebase_same_context(self):
+        """ Two people edit different values of the same context. """
+        nuke = self.schema.context(APP="Nuke")
+        loaded, edited = self._open(nuke)
+        self._edit(nuke, lambda c: c["tasks"]["dailies_quicktime"].update(file_type="mp4"))
+
+        edited["tasks"]["copy_to_publish"]["source"] = "/mine"
+        config, changed = self.layered.rebase(nuke, loaded, edited)
+        self.assertTrue(changed)
+        self.layered.save(nuke, config)
+
+        tasks = self.layered.resolve(nuke).config["tasks"]
+        self.assertEqual(tasks["dailies_quicktime"]["file_type"], "mp4")
+        self.assertEqual(tasks["copy_to_publish"]["source"], "/mine")
+
+    def test_rebase_same_value_edit_wins(self):
+        nuke = self.schema.context(APP="Nuke")
+        loaded, edited = self._open(nuke)
+        self._edit(nuke, lambda c: c["tasks"]["dailies_quicktime"].update(file_type="mp4"))
+
+        edited["tasks"]["dailies_quicktime"]["file_type"] = "exr"
+        config, _ = self.layered.rebase(nuke, loaded, edited)
+        self.layered.save(nuke, config)
+        self.assertEqual(self.layered.resolve(nuke).config["tasks"]["dailies_quicktime"]["file_type"], "exr")
+
+    def test_rebase_base_context(self):
+        """ The base file is written as a whole, so it needs rebasing too. """
+        base = self.schema.base_context()
+        loaded, edited = self._open(base)
+        self._edit(base, lambda c: c["tasks"].update(added_by_bob={"task_type": "FileCopy"}))
+
+        edited["tasks"]["copy_to_publish"]["source"] = "/mine"
+        config, _ = self.layered.rebase(base, loaded, edited)
+        self.layered.save(base, config)
+
+        tasks = self.layered.resolve(base).config["tasks"]
+        self.assertIn("added_by_bob", tasks)
+        self.assertEqual(tasks["copy_to_publish"]["source"], "/mine")
+
+    def test_rebase_no_edits(self):
+        nuke = self.schema.context(APP="Nuke")
+        loaded, edited = self._open(nuke)
+        self._edit(nuke, lambda c: c["tasks"]["dailies_quicktime"].update(file_type="mp4"))
+        config, changed = self.layered.rebase(nuke, loaded, edited)
+        self.assertTrue(changed)
+        self.assertEqual(config["tasks"]["dailies_quicktime"]["file_type"], "mp4")
+
 
 if __name__ == "__main__":
     unittest.main()
