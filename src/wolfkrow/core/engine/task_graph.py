@@ -5,6 +5,7 @@
 from __future__ import print_function
 
 from builtins import object
+import collections
 import copy
 import fnmatch
 import logging
@@ -134,6 +135,13 @@ class TaskGraph(object):
         # Maps each task's full name to the error Deadline returned.
         self.failed_deadline_jobs = {}
 
+        # Groups whose members run as a single job. (See add_group)
+        # group full name -> (TaskGroup, [member task names])
+        self._groups = collections.OrderedDict()
+        # Set by export_tasks: the full name of every exported task which runs
+        # as part of a group's job -> the group's full name.
+        self._group_of = {}
+
     def add_task(self, task, prefix=None):
         """ Adds a task to the task dictionary, and to the graph network.
 
@@ -197,6 +205,72 @@ class TaskGraph(object):
 
     def merge_task_graph(self, task_graph, prefix=None):
         self.add_tasks(task_graph._tasks.values(), prefix=prefix)
+        for group_task, members in task_graph._groups.values():
+            self.add_group(group_task, members, prefix=prefix)
+
+    def add_group(self, group_task, member_names, prefix=None):
+        """ Makes tasks already in the graph run one after another, as a single
+        job named after the group. (A TaskGroup with single_job on. Groups with
+        it off have no effect when running, so aren't added)
+
+        Anything that depends on one of the members waits for the whole job,
+        and the job waits for everything its members depend on.
+
+            Args:
+                group_task (TaskGroup): The group.
+                member_names (list[str]): Names of the tasks in the group.
+        """
+        if prefix:
+            group_task.name_prefix = prefix + "_" + group_task.name_prefix if group_task.name_prefix else prefix
+        if group_task.full_name in self._groups or group_task.full_name in self._tasks:
+            raise TaskGraphException("Task Name is not Unique: %s." % group_task.full_name)
+        self._groups[group_task.full_name] = (group_task, list(member_names))
+
+    def _group_members(self):
+        """ Returns {member full name: group full name} for the tasks currently
+        in the graph which run as part of a group's job.
+        """
+        group_of = {}
+        for group_name, (group_task, members) in self._groups.items():
+            for member in members:
+                task = self._find_task(member, prefix=group_task.name_prefix)
+                if task is not None:
+                    group_of[task.full_name] = group_name
+        return group_of
+
+    def _job_order(self):
+        """ Returns the names of the jobs to run, in dependency order. Each group
+        running as a single job is ordered after everything its members depend
+        on, and before everything that depends on its members.
+
+        The graph's nodes are task names, which merged graphs share (Ex: "proxy"
+        and "Grade_proxy"), so the tasks' own names stay in the order too. Tasks
+        that run inside a group's job are skipped when their name comes up.
+
+            Raises:
+                TaskGraphValidationException: The dependencies form a loop. (Ex:
+                    a task outside a group depends on one of its members, and
+                    another member depends on that task)
+        """
+        job_of = {}
+        for full_name, group_name in self._group_of.items():
+            task = self._tasks.get(full_name)
+            if task is not None:
+                job_of[task.name] = self._groups[group_name][0].name
+
+        jobs = self._graph.copy()
+        for upstream, downstream in self._graph.edges:
+            upstream, downstream = job_of.get(upstream, upstream), job_of.get(downstream, downstream)
+            if upstream != downstream:
+                jobs.add_edge(upstream, downstream)
+        for group_task, _ in self._groups.values():
+            jobs.add_node(group_task.name)
+        try:
+            return list(networkx.topological_sort(jobs))
+        except networkx.NetworkXUnfeasible:
+            raise TaskGraphValidationException(
+                "The dependencies form a loop. If a group runs as a single job, a task outside it can't "
+                "both depend on one of its tasks, and be depended on by another one.")
 
     def add_dependency(self, task, dependency):
         """ Adds an additional dependency to a task already in the task graph.
@@ -236,6 +310,8 @@ class TaskGraph(object):
         """
 
         exported_tasks = {}
+        group_of = self._group_members()
+        group_exports = collections.OrderedDict((name, []) for name in self._groups)
 
         temp_dir = temp_dir or self.temp_dir
         if temp_dir is None:
@@ -258,13 +334,20 @@ class TaskGraph(object):
             # Replace connection tokens with the upstream task's output values.
             self._resolve_connections(task)
 
-            # Export scripts for task.
+            # Export scripts for task. Tasks in a group's job run on one
+            # machine, so they are exported as they are for running locally.
+            # (Ex: A sequence task is exported as one task per chunk)
+            group_name = group_of.get(task.full_name)
             exported = task.export(
                 export_type=export_type, 
                 temp_dir=temp_dir, 
                 job_name=self.name,
-                deadline=deadline,
+                deadline=deadline and group_name is None,
             )
+            if group_name is not None:
+                for exported_task in exported:
+                    group_of[exported_task.task.full_name] = group_name
+                    group_exports[group_name].append(exported_task)
 
             exported_task_names = [export.task.full_name for export in exported]
 
@@ -298,7 +381,33 @@ class TaskGraph(object):
                 # Add this task to the exported tasks
                 exported_tasks[exported_task.task.full_name] = exported_task
 
+        for group_name, exports in group_exports.items():
+            exported_tasks[group_name] = self._export_group(group_name, exports, export_type, temp_dir, deadline)
+        self._group_of = group_of
+
         return exported_tasks
+
+    def _export_group(self, group_name, exports, export_type, temp_dir, deadline):
+        """ Exports a group's job, which runs the exported commands of its
+        members in dependency order. (exports is already in dependency order)
+        """
+        group_task = self._groups[group_name][0]
+        member_names = set(export.task.name for export in exports)
+        member_names.update(self._groups[group_name][1])
+
+        commands = []
+        for export in exports:
+            commands.append([arg.strip('"') for arg in export.as_list()])
+            if export.task.chunkable and export.start_frame is not None:
+                logging.warning("Group '%s' runs as a single job, so '%s' runs its whole frame range "
+                    "on one machine, instead of in chunks across the farm.", group_name, export.task.full_name)
+            for dependency in export.task.dependencies:
+                if dependency not in member_names and dependency not in group_task.dependencies:
+                    group_task.add_dependency(dependency)
+        group_task.commands = commands
+
+        exported = group_task.export(export_type=export_type, temp_dir=temp_dir, job_name=self.name, deadline=deadline)
+        return exported[0]
 
     def _tasks_in_dependency_order(self):
         """ Returns the tasks currently in the graph, sorted so that every task 
@@ -386,12 +495,14 @@ class TaskGraph(object):
         exported_tasks = self.export_tasks(export_type=export_type, temp_dir=temp_dir)
 
         results = {}
-        taskExecutionOrder = networkx.topological_sort(self._graph)
-        for task_name in taskExecutionOrder:
+        for task_name in self._job_order():
             task_export = exported_tasks.get(task_name)
             if task_export is None:
                 logging.debug("Skipping Task '%s' because it was added as a "
                     "dependency, but was never added to the TaskGraph." % task_name)
+                continue
+            if task_export.task.full_name in self._group_of:
+                # Runs as part of its group's job.
                 continue
 
             ready = True
@@ -430,6 +541,11 @@ class TaskGraph(object):
             else:
                 logging.error("Task '%s' Failed. Will skip all dependant tasks." % task_export.task.full_name)
                 results[task_export.task.full_name] = False
+
+            # The tasks in a group's job succeed or fail with it.
+            for member, group_name in self._group_of.items():
+                if group_name == task_export.task.full_name:
+                    results[member] = results[task_export.task.full_name]
 
         #TODO: Cleanup the tempdir from exported_tasks.
         print("=" * 80)
@@ -714,15 +830,15 @@ class TaskGraph(object):
         )
         deadline_jobs = {}
 
-        taskExecutionOrder = networkx.topological_sort(self._graph)
-        for task_name in taskExecutionOrder:
+        for task_name in self._job_order():
             tasks = []
             # The task graph does not deal with prefixes, so we need to get all
             # task exports which have this task_name (without prefix).
             # We will correct the task dependencies later depending on whether or
             # not inheritance is enabled.
             for task_export in exported_tasks.values():
-                if task_export.task.name == task_name:
+                # Tasks in a group's job are submitted as part of it.
+                if task_export.task.name == task_name and task_export.task.full_name not in self._group_of:
                     tasks.append(task_export)
 
             if len(tasks) == 0:
@@ -734,7 +850,7 @@ class TaskGraph(object):
                 def add_dependency(dependency_name):
                     # If the dependency has no deadline_id, it means it was never actually added it to the task graph.
                     dependency = exported_tasks.get(dependency_name)
-                    if dependency and dependency.deadline_id is not None:
+                    if dependency and dependency.deadline_id is not None and dependency.deadline_id not in job_dependencies:
                         job_dependencies.append(dependency.deadline_id)
 
                 for dependency_name in task.task.dependencies:
@@ -779,6 +895,10 @@ class TaskGraph(object):
                 if deadline_job:
                     deadline_jobs[task.task.full_name] = deadline_job
                     task.deadline_id = deadline_job["_id"]
+                    # Tasks which depend on a task in a group's job wait for the job.
+                    for member, group_name in self._group_of.items():
+                        if group_name == task.task.full_name and member in exported_tasks:
+                            exported_tasks[member].deadline_id = deadline_job["_id"]
 
         return deadline_jobs
 

@@ -6,6 +6,7 @@ import re
 import string
 import yaml
 from ..core import tasks
+from . import groups
 from ..core.engine.task_graph import TaskGraph
 from ..core.engine.resolver import Resolver
 from ..core.engine.sources import SourceResolver
@@ -193,8 +194,17 @@ class Loader(object):
         self.source_resolver = SourceResolver(sources_config, resolver=resolver, sgtk=self._sgtk)
         return config
 
-    def _create_task(self, task_name):
-        configured_task_data = self.config['tasks'].get(task_name)
+    def _create_task(self, task_name, configured_task_data=None):
+        """ Creates a task from its config.
+
+        Args:
+            task_name (str): Name of the task in the config.
+            configured_task_data (dict): The task's config, if it was already
+                read. (Ex: with its group links resolved) Defaults to the
+                config's entry for the task.
+        """
+        if configured_task_data is None:
+            configured_task_data = self.config['tasks'].get(task_name)
         if configured_task_data is None:
             return None
 
@@ -301,11 +311,29 @@ class Loader(object):
             replacements=replacements,
             temp_dir=self.temp_dir,
         )
-        for task_name in workflow_tasks:
-            task = self._create_task(task_name)
+        # Groups add their members, and links to a group's inputs and outputs
+        # are resolved to ordinary connections. (See builder/groups.py)
+        tasks_config = self.config.get("tasks") or {}
+        try:
+            task_names, group_names = groups.expand_workflow(tasks_config, workflow_tasks)
+            task_configs = groups.resolve_task_configs(tasks_config, task_names)
+        except groups.GroupException as error:
+            raise LoaderException("Workflow '{}': {}".format(workflow_name, error))
+
+        for task_name in task_names:
+            task = self._create_task(task_name, task_configs.get(task_name))
             if task is None:
                 continue
 
             task_graph.add_task(task)
+
+        # Groups only matter when running if their members run as one job.
+        for group_name in group_names:
+            group_config = tasks_config[group_name]
+            if not group_config.get("single_job"):
+                continue
+            members = [name for name in groups.group_members(tasks_config, group_name) if name in task_graph._tasks]
+            group_task = self._create_task(group_name, group_config)
+            task_graph.add_group(group_task, members)
 
         return task_graph

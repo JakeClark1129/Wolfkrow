@@ -1,7 +1,8 @@
 # Task Inputs and Outputs
 
 TaskAttributes can be flagged as inputs and/or outputs. These are what get
-connected together in the Wolfkrow Editor.
+connected together in the Wolfkrow Editor. Groups can promote them, so they can
+be connected from outside the group. (See groups.md)
 
 ```python
 from wolfkrow.core.connections import IO, Types

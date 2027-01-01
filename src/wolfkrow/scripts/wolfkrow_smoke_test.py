@@ -24,7 +24,7 @@ FIRST, LAST, CHUNK = 1001, 1020, 5
 def _create_workflow(root):
     from wolfkrow.config import LayeredConfig, Schema
 
-    for folder in ("source", "copied", "base", "override", "chunks", "temp"):
+    for folder in ("source", "copied", "base", "override", "chunks", "grouped", "temp"):
         os.makedirs(os.path.join(root, folder))
     for frame in range(FIRST, LAST + 1):
         with open(os.path.join(root, "source", "frame.{}.txt".format(frame)), "w") as handle:
@@ -65,9 +65,35 @@ def _create_workflow(root):
                 "runtime_value": "IO<smoke_runtime_output:runtime_value>",
                 "report_file": root + "/report.json",
             },
+            # A group whose tasks run one after another, as a single job.
+            "smoke_group": {
+                "task_type": "TaskGroup",
+                "tasks": ["smoke_group_copy", "smoke_group_output"],
+                "single_job": True,
+                "inputs": {"source": "IO<smoke_copy:destination>"},
+                "outputs": {"value": "IO<smoke_group_output:runtime_value>"},
+            },
+            "smoke_group_copy": {
+                "task_type": "FileCopy",
+                "source": "IO<smoke_group:source>",
+                "destination": root + "/grouped/frame.%04d.txt",
+                "start_frame": "{first}",
+                "end_frame": "{last}",
+            },
+            "smoke_group_output": {
+                "task_type": "TestTask_Outputs",
+                "runtime_value_result": 7,
+                "dependencies": ["smoke_group_copy"],
+            },
+            "smoke_group_report": {
+                "task_type": "TestTask_Inputs",
+                "runtime_value": "IO<smoke_group:value>",
+                "report_file": root + "/group_report.json",
+            },
         },
         "workflows": {"smoke_test": [
-            "smoke_copy", "smoke_copy_again", "smoke_chunks", "smoke_runtime_output", "smoke_report"]},
+            "smoke_copy", "smoke_copy_again", "smoke_chunks", "smoke_runtime_output", "smoke_report",
+            "smoke_group", "smoke_group_report"]},
     })
     context = schema.context(SHOW="SMOKE")
     config = copy.deepcopy(layered.resolve(context).config)
@@ -87,11 +113,12 @@ def _check(root):
         tuple(int(number) for number in re.findall(r"\d+", name)) for name in os.listdir(os.path.join(root, "chunks")))
     expected_chunks = [(start, min(start + CHUNK - 1, LAST)) for start in range(FIRST, LAST + 1, CHUNK)]
 
-    runtime_value = None
-    report = os.path.join(root, "report.json")
-    if os.path.isfile(report):
+    def reported_value(name):
+        report = os.path.join(root, name)
+        if not os.path.isfile(report):
+            return None
         with open(report) as handle:
-            runtime_value = json.load(handle).get("runtime_value")
+            return json.load(handle).get("runtime_value")
 
     count = LAST - FIRST + 1
     return [
@@ -99,7 +126,9 @@ def _check(root):
         ("Connected values reach the next task", frames("override") + frames("base") == count),
         ("Context overrides are used", frames("override") == count and frames("base") == 0),
         ("Every chunk only gets its own frames", chunks == expected_chunks),
-        ("Values only known at runtime are passed on", runtime_value == 42),
+        ("Values only known at runtime are passed on", reported_value("report.json") == 42),
+        ("A group runs as a single job, and passes its outputs on",
+            frames("grouped") == count and reported_value("group_report.json") == 7),
     ]
 
 

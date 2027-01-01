@@ -41,7 +41,8 @@ class TestSmokeTest(unittest.TestCase):
             with mock.patch.dict(os.environ, {"WOLFKROW_DEFAULT_COMMAND_LINE_EXECUTABLE": "wolfkrow_run_task"}), \
                     mock.patch.object(TaskGraph, "_connect_to_deadline", return_value=connection):
                 self.assertEqual(wolfkrow_smoke_test.main([temp, "--deadline", "--timeout", "1"]), 0)
-            self.assertEqual(connection.Jobs.count, 5)
+            # 5 tasks, the group (Its 2 tasks run inside its job), and its report.
+            self.assertEqual(connection.Jobs.count, 7)
         finally:
             shutil.rmtree(temp)
 

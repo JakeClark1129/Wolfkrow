@@ -1,0 +1,50 @@
+tasks:
+   ingest:
+      task_type: TestTask_Outputs
+      destination: "{temp}/plate.%04d.exr"
+      start_frame: 1001
+      end_frame: 1010
+
+   media:
+      task_type: TaskGroup
+      tasks: [proxy, chunks, check]
+      dependencies: [ingest]
+      inputs:
+         source: IO<ingest:destination>
+         first_frame: IO<ingest:start_frame>
+         last_frame: 1010
+      outputs:
+         proxy_path: IO<proxy:destination>
+         proxy_value: IO<proxy:runtime_value>
+
+   proxy:
+      task_type: TestTask_Outputs
+      destination: "{temp}/proxy.%04d.exr"
+      runtime_value_result: 42
+
+   chunks:
+      task_type: TestTask_Chunks
+      chunks_dir: "{temp}/chunks"
+      start_frame: 1
+      end_frame: 20
+      chunk_size: 8
+
+   check:
+      task_type: TestTask_Inputs
+      source: IO<media:source>
+      start_frame: IO<media:first_frame>
+      end_frame: IO<media:last_frame>
+      report_file: "{temp}/check.json"
+
+   upload:
+      task_type: TestTask_Inputs
+      source: IO<media:proxy_path>
+      runtime_value: IO<media:proxy_value>
+      report_file: "{temp}/upload.json"
+
+   notify:
+      task_type: TestTask_Successful
+      dependencies: [media]
+
+workflows:
+   plate: [ingest, media, upload, notify]
