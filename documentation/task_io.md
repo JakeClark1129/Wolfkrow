@@ -67,9 +67,17 @@ tasks:
 * `ui_widget`: Hint for the editor widget. One of `line`, `multiline`, `int`,
   `float`, `bool`, `options`, `list`, `dict`, `path`. Defaults based on the
   attribute_type.
-* `ui_position` (On every Task): The node's position in the editor. It is
-  stored in the config like any other attribute, so it is inherited and
+* `editor_only`: The attribute is only used by the Wolfkrow Editor. It is never
+  resolved (So `{shot}` in it isn't a replacement), exported, or used when the
+  task runs.
+* `ui_position` (On every Task, editor only): The node's position in the editor.
+  It is stored in the config like any other attribute, so it is inherited and
   overridden like everything else.
+* `comment` (On every Task, editor only): Notes about the task, for people
+  editing the config. The editor shows it at the top of the node.
+
+The editor also stores sticky notes under a top level `editor_notes` key in
+the config. The Loader ignores it.
 
 Task classes can also set:
 
