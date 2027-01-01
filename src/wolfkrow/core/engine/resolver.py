@@ -276,7 +276,7 @@ class Resolver(object):
     def resolve(self, value, replacements=None, remove_unresolved_optionals=True, parse_optional_groups=True):
         """
         Recurses into dicts + lists searching for {replacement_name} or
-        @resolver tokens, replacing them with the corresponding value found in
+        #resolver tokens, replacing them with the corresponding value found in
         the replacements dict or path found on disk.
 
         NOTE: This function recursively iterates through a dictionary or list.

@@ -70,7 +70,7 @@ tasks:
     task_type: FileCopy
     dependencies:
     source: "{foo}"
-    destination: "@resolver/test_resolver.txt"
+    destination: "#resolver/test_resolver.txt"
 
   test_success1:
     task_type: TestTask_Successful
