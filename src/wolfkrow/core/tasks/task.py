@@ -567,8 +567,8 @@ class Task(with_metaclass(TaskType, object)):
         """ Validates, sets up, then runs this Task Object.
 
             Returns:
-                True: If successfully completed
-                False: If unsuccessfully completed
+                int | None: An exit code. 0 (or None) if successfully completed,
+                    anything else if not. wolfkrow_run_task exits with it.
 
             Raises:
                 TaskValidationException: Invalid task configuration.
@@ -738,8 +738,8 @@ class Task(with_metaclass(TaskType, object)):
         """ Abstract method for the work that should be done by this Task Object.
 
             Returns:
-                True: If successfully completed
-                False: If unsuccessfully completed
+                int | None: An exit code. 0 (or None) if successfully completed,
+                    anything else if not. wolfkrow_run_task exits with it.
         """
 
         raise NotImplementedError("run method must be overridden by child class")
