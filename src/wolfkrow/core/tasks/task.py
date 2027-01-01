@@ -35,7 +35,7 @@ class TaskAttribute(object):
 
     def __init__(self, default_value=None, configurable=False, attribute_options=None, 
         attribute_type=None, required=False, auto_resolve=True, serialize=True, description=None,
-        io=IO.NONE, types=None, display_in_ui=True, ui_widget=None):
+        io=IO.NONE, types=None, display_in_ui=True, ui_widget=None, editor_only=False):
         """ Initialize the TaskAttribute object.
         
             Kwargs:
@@ -62,6 +62,9 @@ class TaskAttribute(object):
                     use to edit this attribute. One of: "line", "multiline", 
                     "int", "float", "bool", "options", "list", "dict", "path".
                     Defaults to a widget based on the attribute_type.
+                editor_only (bool): The attribute is only used by the Wolfkrow
+                    Editor (Ex: comments, node positions). It is never resolved,
+                    exported or used when the task runs.
         """
 
         # Must be a WeakKeyDictionary to allow garbage collection to clean up our 
@@ -81,10 +84,13 @@ class TaskAttribute(object):
         self.configurable = configurable
         self.attribute_options = attribute_options
         self.attribute_type = attribute_type
-        self.serialize = serialize
+        self.editor_only = editor_only
+        # Editor only values are never exported, and never resolved, so text
+        # such as "{shot}" in a comment isn't treated as a replacement.
+        self.serialize = serialize and not editor_only
         self.description = description
         self.required = required
-        self.auto_resolve = auto_resolve
+        self.auto_resolve = auto_resolve and not editor_only
 
         self.io = io
         if types is None and io and attribute_type is not None:
@@ -145,6 +151,7 @@ class TaskAttribute(object):
             "types": self.types,
             "display_in_ui": self.display_in_ui,
             "ui_widget": ui_widget,
+            "editor_only": self.editor_only,
         }
 
     def __get__(self, instance, instance_type=None, dont_resolve=False):
@@ -340,6 +347,10 @@ class Task(with_metaclass(TaskType, object)):
     """
 
     name = TaskAttribute(default_value=None, configurable=True, attribute_type=str, display_in_ui=False)
+    comment = TaskAttribute(default_value=None, configurable=True, attribute_type=str, editor_only=True,
+        ui_widget="multiline",
+        description="Notes about this task, for people editing the config. Shown on the node in the "
+            "Wolfkrow Editor. Not used when the task runs.")
     name_prefix = TaskAttribute(display_in_ui=False, default_value=None, configurable=False, attribute_type=str)
     dependencies = TaskAttribute(display_in_ui=False, default_value=[], configurable=False, attribute_type=list, serialize=False)
     external_dependencies = TaskAttribute(display_in_ui=False, default_value="", configurable=False, attribute_type=str, serialize=False,
@@ -430,8 +441,7 @@ class Task(with_metaclass(TaskType, object)):
         display_in_ui=False,
         default_value=None,
         configurable=False,
-        serialize=False,
-        auto_resolve=False,
+        editor_only=True,
         attribute_type=list,
         description="[x, y] position of this Task's node in the Wolfkrow Editor. "
             "Has no effect on execution."

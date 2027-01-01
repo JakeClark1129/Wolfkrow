@@ -87,7 +87,25 @@ class TestConnections(unittest.TestCase):
         self.assertEqual(attributes["input_start_frame"]["types"], ["int", "frame_number", "start_frame"])
         self.assertEqual(attributes["input_start_frame"]["io"], ["input"])
         self.assertFalse(attributes["replacements"]["display_in_ui"])
+        self.assertTrue(attributes["comment"]["editor_only"])
+        self.assertEqual(attributes["comment"]["ui_widget"], "multiline")
+        self.assertTrue(attributes["ui_position"]["editor_only"])
+        self.assertFalse(attributes["source"]["editor_only"])
         json.dumps(descriptions)
+
+    def test_editor_only_attributes(self):
+        """ Comments are never resolved or exported. """
+        from wolfkrow.core.tasks.file_copy import FileCopy
+        temp = tempfile.mkdtemp()
+        task = FileCopy(name="copy", source="/a", destination="/b", temp_dir=temp,
+            command_line_executable="test", comment="Copies {shot} for {missing}", ui_position=[1, 2])
+        self.assertEqual(task.comment, "Copies {shot} for {missing}")
+
+        exported = task.export()
+        with open(exported[0].json_args_file) as handle:
+            args = json.load(handle)
+        self.assertNotIn("comment", args)
+        self.assertNotIn("ui_position", args)
 
 
 class TestTaskIO(WolfkrowTestCase):
